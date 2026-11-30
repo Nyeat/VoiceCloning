@@ -14,7 +14,7 @@ export function Brand({ product, tone = 'light' }) {
       <img src={ntuLogo} alt="Nanyang Technological University" className="h-7 w-auto shrink-0 sm:h-8" />
       <span className={cn('h-7 w-px shrink-0', tone === 'dark' ? 'bg-white/30' : 'bg-slate-300')} aria-hidden="true" />
       <div className="min-w-0 leading-tight">
-        <p className={cn('whitespace-nowrap text-[11px] font-semibold uppercase', tone === 'dark' ? 'tracking-[0.1em] text-white/70' : 'tracking-[0.16em] text-slate-500')}>LKCMedicine</p>
+        <p className={cn('truncate text-[11px] font-semibold uppercase', tone === 'dark' ? 'tracking-[0.1em] text-white/70' : 'tracking-[0.12em] text-slate-500 min-[360px]:tracking-[0.16em]')}>LKCMedicine</p>
         <p className={cn('truncate text-sm font-semibold', tone === 'dark' ? 'text-white' : 'text-slate-900')}>{product}</p>
       </div>
     </div>
@@ -342,7 +342,8 @@ export function Button({ variant = 'primary', size = 'md', className, ...props }
     ghost: 'text-slate-600 hover:bg-slate-100',
   };
   // Phones: small buttons a little taller (easier to tap), large ones less wide.
-  const sizes = { sm: 'h-9 px-3 text-xs sm:h-8', md: 'h-10 px-4 text-sm', lg: 'h-12 px-4 text-sm sm:px-6 sm:text-base' };
+  // min-h, not h: a long label wraps onto a second line instead of spilling out.
+  const sizes = { sm: 'min-h-9 px-3 py-1 text-xs sm:min-h-8', md: 'min-h-10 px-4 py-1.5 text-sm', lg: 'min-h-12 px-4 py-2 text-sm sm:px-6 sm:text-base' };
   return (
     <button
       type="button"

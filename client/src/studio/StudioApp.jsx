@@ -871,7 +871,7 @@ function Schedule({ overview, onAction, kind = 'test' }) {
                         {formatSgt(slot.start)} – {formatSgt(slot.end, { withDate: false })}
                         {slot.live && <span className="block text-[11px] font-normal text-slate-500">published: {formatSgt(slot.live.start)} – {formatSgt(slot.live.end, { withDate: false })}</span>}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-slate-700" title={slot.assigneeEmail || undefined}>
+                      <span className="min-w-0 flex-1 text-slate-700 [overflow-wrap:anywhere] sm:truncate" title={slot.assigneeEmail || undefined}>
                         {slot.assigneeEmail ? <>{slot.assigneeName || slot.assigneeEmail} <span className="text-xs text-slate-500">{slot.assigneeName ? slot.assigneeEmail : ''}</span></> : slot.overriddenBy ? <span className="font-medium text-slate-500">Overridden · taken by {(slot.overriddenBy.hostNames || []).join(', ') || 'a booking'}</span> : <span className="font-medium text-emerald-700">{slot.assigneeName ? `${slot.assigneeName} · ` : ''}{copy.open}</span>}
                         {slotHosts(slot).length > 0 && <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">{slotHosts(slot).map((name) => <StaffChip key={name} name={name} size="sm" />)}</span>}
                       </span>
@@ -929,7 +929,6 @@ function Stars({ value }) {
 }
 
 function FeedbackList({ overview }) {
-  const navigate = useNavigate();
   const items = overview.jobs.filter((job) => job.status !== 'cancelled').flatMap((job) => job.feedback.map((entry) => ({ ...entry, job }))).sort((a, b) => b.at.localeCompare(a.at));
   return (
     <Card>
@@ -938,12 +937,9 @@ function FeedbackList({ overview }) {
         <ul className="divide-y divide-slate-100">
           {items.map((item) => (
             <li key={`${item.job.id}-${item.at}`} className="px-5 py-3">
-              <div className="mb-1 flex items-start gap-2">
-                <div className="min-w-0 flex-1">
-                  <span className="font-medium text-slate-800 [overflow-wrap:anywhere]">{who(item.job)}</span>{' '}
-                  <span className="text-xs text-slate-500 [overflow-wrap:anywhere]">{item.job.label} · {formatSgt(item.at)}</span>
-                </div>
-                <button type="button" onClick={() => navigate(`/review/${item.job.id}`)} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-primary hover:underline">Open</button>
+              <div className="mb-1 min-w-0">
+                <span className="font-medium text-slate-800 [overflow-wrap:anywhere]">{who(item.job)}</span>{' '}
+                <span className="text-xs text-slate-500 [overflow-wrap:anywhere]">{item.job.label} · {formatSgt(item.at)}</span>
               </div>
               <FeedbackEntry entry={item} overview={overview} />
             </li>
@@ -1112,7 +1108,7 @@ function SuperuserConsole() {
       <SuperSidebar line={line} email={auth.user?.email} onSignOut={() => auth.signOut()} />
       <div className="min-w-0 flex-1">
         <div className="sticky top-0 z-30 lg:hidden">
-          <Header product="Voice Studio · Super user" />
+          <Header product="Voice Studio" badge={<span className="hidden shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-amber-800 ring-1 ring-amber-200 min-[400px]:inline-flex"><ShieldCheck size={11} aria-hidden="true" /> Super user</span>} />
           <MobileLine line={line} />
         </div>
         <main className="mx-auto max-w-[1680px] space-y-4 px-4 py-4 sm:px-6 sm:py-6 xl:px-8">

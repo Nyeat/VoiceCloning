@@ -130,14 +130,15 @@ export function StageHeader({ stopKey }) {
   if (!stop || !copy) return null;
   return (
     <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="overflow-x-auto border-b border-slate-200 bg-slate-50">
-        <ol className="flex min-w-[760px] items-center px-5 py-3.5">
+      {/* Phones and tablets already have the line as a strip under the header (MobileLine). */}
+      <div className="hidden overflow-x-auto border-b border-slate-200 bg-slate-50 lg:block">
+        <ol className="flex w-max min-w-full items-center px-5 py-3.5">
           {STOPS.map((item, i) => {
             const passed = i < index;
             const here = i === index;
             return (
-              <li key={item.key} className={cn('flex min-w-0 items-center gap-2', i < STOPS.length - 1 && 'flex-1')}>
-                <NavLink to={item.path} aria-current={here ? 'step' : undefined} className="flex min-h-9 items-center gap-2">
+              <li key={item.key} className={cn('flex items-center gap-2', i < STOPS.length - 1 && 'flex-1')}>
+                <NavLink to={item.path} aria-current={here ? 'step' : undefined} className="flex min-h-9 shrink-0 items-center gap-2">
                   <span className={cn(
                     'flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full font-mono text-xs font-semibold',
                     here ? 'bg-primary text-white ring-4 ring-primary/20' : passed ? 'bg-blue-200 text-blue-900' : 'border-2 border-slate-300 bg-white text-slate-600',

@@ -3144,3 +3144,13 @@
   feedback email says testing stays open (was "closed, GPU released"); cancelled test slot no longer says "pick another
   published time". studio tests 80/80. Test plan doc expanded: non-super-user Gmail for the lecturer, email table,
   4B staff upload, 6B move slot, 6C/6D multiple slots.
+- Step 6 feedback list (`client/src/studio/StudioApp.jsx` FeedbackList): removed the per-entry Open button; it jumped
+  to the step-5 review page, which looked untested though testing + feedback were done. vite build OK; deployed with the mobile pass below.
+- Voice Studio mobile pass (both roles, DEPLOYED studio client dev + staging): line map + "Every lecturer"
+  table become stacked cards below md (`LineMap.jsx`); stop-page stepper hidden below lg (phones use the strip) and its
+  steps no longer shrink into each other (`SuperLineChrome.jsx`); studio Button uses min-h so long labels wrap
+  (`StudioChrome.jsx`); LKCMedicine label fits 320 px; staff column "you" no longer stacks letter-per-line
+  (`StaffAvailability.jsx`, `StaffField.jsx`); upcoming test slots wrap names on phones; super-user header shorter
+  (`StudioApp.jsx`). Checked with a local mock (real studio handler + fixture state) in headless Chromium at
+  320/375/768 px, 32 page/state cases, no overflow. client studio tests 50/50, studio build OK. This deploy also
+  shipped the FeedbackList Open-button removal above.

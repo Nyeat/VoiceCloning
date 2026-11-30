@@ -295,7 +295,7 @@ export function StaffAvailability({ overview, onAction }) {
     label: key ? (
       <span className="flex min-w-0 items-center gap-1">
         <StaffChip name={key} size="sm" />
-        {same(key, me) && <span className="text-[10px] font-semibold text-slate-400">you</span>}
+        {same(key, me) && <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-slate-400">you</span>}
       </span>
     ) : <span className="text-[11px] font-semibold text-slate-400">No host</span>,
   }));
