@@ -40,7 +40,7 @@ function layout(title, paragraphs, link) {
     + `<p style="font-size:16px;font-weight:600">${escapeHtml(title)}</p>`
     + paragraphs.map((p) => `<p>${escapeHtml(p)}</p>`).join('')
     + (link ? `<p><a href="${escapeHtml(link.url)}" style="display:inline-block;background:#1d4ed8;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">${escapeHtml(link.label)}</a></p>` : '')
-    + '<p style="color:#64748b;font-size:12px">LKCMedicine Voice Cloning · sign in with Google to open the link.</p></div>';
+    + '<p style="color:#64748b;font-size:12px">LKCMedicine Voice Cloning · sign in with your email (NTU staff: Microsoft) to open the link.</p></div>';
   return { text, html };
 }
 
@@ -152,7 +152,7 @@ export const templates = {
     return {
       subject: 'Your voice test time was cancelled',
       ...layout('Your test time was cancelled', [
-        `Your GPU time on ${formatSgtRange(slot.start, slot.end)} was cancelled. You can pick another published time in Voice Studio, or we will assign you one.`,
+        `Your GPU time on ${formatSgtRange(slot.start, slot.end)} was cancelled. Our team will email you a new time. You can still sign in and test your voice any time.`,
       ], studio ? { label: 'Open Voice Studio', url: studio } : null),
     };
   },
@@ -238,10 +238,10 @@ export const templates = {
     const entry = job.feedback.at(-1) || {};
     return {
       subject: `Feedback received: ${job.ownerName || job.ownerEmail} (${entry.rating || '?'}/5)`,
-      ...layout('A lecturer finished testing and sent feedback', [
+      ...layout('A lecturer sent feedback', [
         `${job.ownerName || job.ownerEmail} — "${job.label}" rated ${entry.rating || '?'}/5.${entry.words ? ` Words: ${entry.words}.` : ''}`,
         ...(entry.comment ? [`"${entry.comment}"`] : []),
-        'Their testing is closed and their GPU released.',
+        'Their testing stays open: they can keep testing and send more feedback.',
       ], studio ? { label: 'Open the feedback', url: `${studio}/feedback` } : null),
     };
   },
