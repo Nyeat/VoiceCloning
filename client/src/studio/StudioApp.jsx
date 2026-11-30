@@ -29,7 +29,7 @@ import {
 } from './slotCalendar.js';
 import {
   addSlot, addSuperuser, cancelJob, sendTestEmail, deleteSlot, discardSlotChanges, editSlot, errorText, formatRange, formatSgt, getMe, getOverview,
-  googleSignIn, publishSlots, relativeFromNow, removeSuperuser, renameSuperuser, resetPerson, retryJob, reviewJob,
+  googleSignIn, passwordSignIn, publishSlots, relativeFromNow, removeSuperuser, renameSuperuser, resetPerson, retryJob, reviewJob,
   sendFeedback,
 } from './studioApi.js';
 import {
@@ -1546,6 +1546,10 @@ function StudioSignIn() {
     saveStudioSession(await googleSignIn(credential));
     await auth.refreshAuthState();
   }
+  async function onPasswordSignIn(fields) {
+    saveStudioSession(await passwordSignIn(fields));
+    await auth.refreshAuthState();
+  }
   return (
     <SignInScreen
       product="Voice Studio"
@@ -1557,6 +1561,7 @@ function StudioSignIn() {
       ]}
       accent="from-[#052e2b] via-[#0f3d3a] to-[#1e1b4b]"
       onGoogleSignIn={onGoogleSignIn}
+      onPasswordSignIn={onPasswordSignIn}
       faq={<FaqList />}
     />
   );

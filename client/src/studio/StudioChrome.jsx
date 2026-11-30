@@ -192,6 +192,38 @@ function GoogleSignIn({ onSignIn }) {
   );
 }
 
+// Email + password for normal users (any address; a new one is signed up on the spot).
+function PasswordSignIn({ onSignIn }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const field = 'block h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20';
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await onSignIn({ email: email.trim(), password });
+    } catch (err) {
+      setError(err?.response?.data?.error || err?.message || 'Could not sign in');
+      setBusy(false);
+    }
+  }
+  return (
+    <form onSubmit={submit} className="space-y-2.5">
+      <input required type="email" aria-label="Email" placeholder="Email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className={field} />
+      <input required type="password" aria-label="Password" placeholder="Password (8+ characters if new)" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" className={field} />
+      <button type="submit" disabled={busy} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+        {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+        Sign in
+      </button>
+      <p className="text-xs text-slate-500">First time? Enter your email and choose a password: your account is created at once.</p>
+      {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+    </form>
+  );
+}
+
 function FaqHalo({ onOpen }) {
   return (
     <button type="button" onClick={onOpen} className="group flex w-full items-center gap-4 rounded-2xl p-2 text-left hover:bg-slate-50">
@@ -207,11 +239,12 @@ function FaqHalo({ onOpen }) {
 }
 
 /**
- * Sign-in page: "Continue with Google" for lecturers' Gmail and "Continue with
- * Microsoft" for NTU staff (owner 2026-11-23; no passwords). faq: FAQ call-out.
+ * Sign-in page: email + password for normal users (owner 2026-11-30, while
+ * Google has no client ID), "Continue with Google" once VITE_GOOGLE_CLIENT_ID
+ * is set, and "Continue with Microsoft" for NTU staff. faq: FAQ call-out.
  */
 export function SignInScreen({
-  product, headline, lines, accent = 'from-[#0f1b3d] to-[#16285a]', onGoogleSignIn = null, faq = null,
+  product, headline, lines, accent = 'from-[#0f1b3d] to-[#16285a]', onGoogleSignIn = null, onPasswordSignIn = null, faq = null,
 }) {
   const auth = useAuth();
   const location = useLocation();
@@ -246,11 +279,15 @@ export function SignInScreen({
         <div className="mx-auto w-full max-w-sm">
           <Brand product={product} />
           <h2 className="mt-8 text-2xl sm:mt-10 font-semibold tracking-tight text-slate-900">Welcome</h2>
-          <p className="mt-1 text-sm text-slate-500">Sign in with your Gmail account, or Microsoft if you are NTU staff.</p>
+          <p className="mt-1 text-sm text-slate-500">Sign in with your email and a password. NTU staff can use Microsoft.</p>
           <div className="mt-6 space-y-2.5">
-            {google
-              ? <GoogleSignIn onSignIn={onGoogleSignIn} />
-              : <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">Google sign-in is not set up on this site yet. NTU staff can use Microsoft below.</p>}
+            {onPasswordSignIn && <PasswordSignIn onSignIn={onPasswordSignIn} />}
+            {onPasswordSignIn && (
+              <div className="flex items-center gap-3 py-2 text-xs text-slate-400" aria-hidden="true">
+                <span className="h-px flex-1 bg-slate-200" /> or <span className="h-px flex-1 bg-slate-200" />
+              </div>
+            )}
+            {google && <GoogleSignIn onSignIn={onGoogleSignIn} />}
             <MicrosoftSignIn from={from} />
           </div>
           {faq && <div className="mt-8 border-t border-slate-100 pt-5"><FaqHalo onOpen={() => setFaqOpen(true)} /></div>}

@@ -18,7 +18,7 @@ import { listTrainedVoiceNames, bestModelsForVoice } from '../shared/trainedVoic
 import * as wf from './workflow.js';
 import { createS3StateStore, updateState } from './store.js';
 import {
-  ACCOUNTS_KEY, findAccount, normalizeAccounts, requiresMicrosoft,
+  ACCOUNTS_KEY, findAccount, hashPassword, normalizeAccounts, passwordMatches, requiresMicrosoft, validateRegistration,
 } from './accounts.js';
 import { createGoogleVerifier } from './googleToken.js';
 import { signStudioSession, STUDIO_SESSION_DAYS } from '../shared/studioSession.js';
@@ -451,12 +451,44 @@ export function createHandler({
     try {
       identity = await authGuard.authorize(event);
     } catch {
-      throw wf.clientError(401, 'Please sign in with Google');
+      throw wf.clientError(401, 'Please sign in again');
     }
     if (identity?.synthetic || !identity?.email) throw wf.clientError(403, 'A signed-in account is required');
-    // Password sign-in was removed (owner decision 2026-11-23): old password sessions must sign in with Google.
-    if (identity.passwordAccount === true) throw wf.clientError(401, 'Please sign in again with Google');
-    return { email: String(identity.email).trim().toLowerCase(), passwordAccount: false, via: identity.via === 'google' ? 'google' : 'microsoft' };
+    // Email + password is back for normal users while Google sign-in has no client ID (owner 2026-11-30).
+    const passwordAccount = identity.passwordAccount === true;
+    const via = identity.via === 'google' ? 'google' : passwordAccount ? 'password' : 'microsoft';
+    return { email: String(identity.email).trim().toLowerCase(), passwordAccount, via };
+  }
+
+  // Email + password: an address with no account yet is signed up on the spot.
+  // Addresses are not verified, so super-user addresses cannot be signed up here
+  // (they use Microsoft, or a password account that already exists).
+  async function register(body) {
+    const { email, name } = validateRegistration(body, env);
+    const { state } = await store.read();
+    if (wf.isSuperuser(state, email, env)) {
+      throw wf.clientError(409, 'This address is a Voice Studio team account. Please sign in with Microsoft.');
+    }
+    const passwordHash = await hashPassword(body.password);
+    await updateState(service.accountStore, (accounts) => {
+      if (findAccount(accounts, email)) throw wf.clientError(409, 'An account with this email already exists. Sign in instead');
+      accounts.accounts.push({ email, name, passwordHash, createdAt: new Date(clock()).toISOString() });
+      return null;
+    });
+    return { ...session({ email, name, via: 'password' }), created: true };
+  }
+
+  async function login(body) {
+    const { state: accounts } = await service.accountStore.read();
+    const account = findAccount(accounts, body.email);
+    if (!account) {
+      const local = String(body.email || '').split('@')[0].replace(/[._+-]+/gu, ' ').trim();
+      return register({ ...body, name: String(body.name || '').trim() || local });
+    }
+    if (!account.passwordHash || !(await passwordMatches(String(body.password || ''), account.passwordHash))) {
+      throw wf.clientError(401, 'Wrong password for this email');
+    }
+    return session({ email: account.email, name: account.name, via: 'password' });
   }
 
   // Email + password addresses are not verified, so they are never super users.
@@ -675,8 +707,10 @@ export function createHandler({
 
     try {
       // "Sign in with Google": the only route without a token.
-      if (method === 'POST' && parts.length === 2 && parts[0] === 'auth' && parts[1] === 'google') {
-        return ok(await googleLogin(body), {}, event);
+      // Sign-in routes: the only ones without a token.
+      if (method === 'POST' && parts.length === 2 && parts[0] === 'auth' && ['google', 'login', 'register'].includes(parts[1])) {
+        const handlers = { google: googleLogin, login, register };
+        return ok(await handlers[parts[1]](body), {}, event);
       }
       const { email, passwordAccount, via } = await identify(event);
       const now = clock();
