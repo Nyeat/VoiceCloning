@@ -1,6 +1,6 @@
 # Voice Cloning Project Handoff
 
-Last updated: 2026-11-23
+Last updated: 2026-11-30
 
 ## Current State
 
@@ -26,9 +26,10 @@ Last updated: 2026-11-23
   edits, SES sender, Part 2 terms; broken voices marked VOICE_FAILED after 2 failures (GPU shut, slot closed, lecturer +
   admin told with root cause); studio one person one GPU + replacement GPU adoption; >= 10 min audio; feedback after the
   slot; training never reuses stale clips (Nat _5 fix). Staging GPU had hand edits: backup /home/ubuntu/hand-edits-backup-20261125/.
-- 11-26 7894c30 DEPLOYED dev + staging (Lambdas + studio sites; both branches pushed): multiple test slots - feedback with another
-  slot booked ends that slot, testing stays open (on demand + next slot). Staff guide doc re-shot from the real UI (28 shots).
-- 11-27 e1c42cd DEPLOYED dev + staging (Lambdas + studio sites; both branches pushed): feedback closes nothing (no slot end, no GPU release, testing always open, more feedback allowed). CHANGELOG 11-27.
+- 11-26/27 7894c30, e1c42cd DEPLOYED dev + staging: multiple test slots; feedback closes nothing (no slot end, no GPU
+  release, testing always open). Staff guide doc re-shot (28 shots). CHANGELOG 11-26/27.
+- 11-30 4b7df5a DEPLOYED dev + staging (Lambdas + studio sites): lecturers sign in by typing an email only (no password,
+  no Google); super-user addresses refused (Microsoft). Staff test plan: https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8. Next: staff run it.
 - One tree: Dev `separate-containers-new` = Staging `codex/staging-multi-user-scaling` (same commit); runtime
   config owns the differences (Staging hides advanced settings, Dev does not autoscale, Dev has no Faculty).
 - Staging remains the sole authoring surface via Faculty. Publishing mirrors only the selected
@@ -67,8 +68,7 @@ FAILED LIVE ON THE CURRENT DEPLOYMENT — do not call it fixed yet:
 DEPLOYED SINCE (2026-11-03 onward): the scoped lease + request rows (6 requests pack 2/2/2, queues spread,
 depth 2). The burst above has not been re-run live on it.
 
-CONTRADICTION: the lecture badge showed `cs-nathanael-ng` while `client/env/staging/gi.env` pins
-`deanvoice-v1`. Settle which wins after a faculty publish.
+CONTRADICTION: lecture badge `cs-nathanael-ng` vs `client/env/staging/gi.env` `deanvoice-v1`; settle after a faculty publish.
 ## Deployment State
 
 - Deployed 2026-09-01: staging coordinator, Faculty and lecture bundles for truthful completed-boot,

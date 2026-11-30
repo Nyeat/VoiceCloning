@@ -420,3 +420,7 @@ These live in runtime configuration and will not appear in any branch diff:
   testing or releases the GPU. Lecturers test on demand before, between and after slots, and in every slot.
   Supersedes the feedback rules of 2026-11-23 and 2026-11-26. testingClosedAt now means only "first feedback sent"
   (Reset for a new voice, line map "Feedback sent" once no slot is ahead).
+
+- 2026-11-30 (owner): Voice Studio lecturers sign in by typing an email only (no password, no Google for now).
+  Addresses are not verified: anyone typing a lecturer's address opens their page. Accepted for testing; super-user
+  addresses are refused and must use Microsoft. Supersedes the 2026-11-23 "Google only" sign-in.

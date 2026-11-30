@@ -1,5 +1,8 @@
 # Active TODO
 
+- [ ] Staff run the Voice Studio test plan on staging (https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8, 2026-11-30);
+  fix what fails. Email-only sign-in (deployed 4b7df5a) is unverified by design: revisit before real lecturers use it.
+
 - [ ] Retry Nat's set (cs-nathanael-ng_5, 25-min WAV) now that 915ea21 is deployed; check the log shows slicing (not
   "sliced audio already exists") and the quality gate passes.
 - [ ] Live-test the broken-voice path (28eca7d): book a slot for a voice that cannot speak -> after 2 failures the
@@ -24,7 +27,7 @@
 - [ ] Staff availability, account based (2026-11-24, b05c5ff deployed): live-test signed in as each of
   two super users: both free 3-4 (A first) -> book 3-4 -> A's column red, B hatched -> A confirms or hands to B ->
   Publish emails lecturer + the other; delete -> "free again" email. Old slots named non-super users ("s") stay.
-- [ ] Voice Studio redesign (2026-11-23, DEPLOYED; sign-in down meanwhile): owner creates a Google OAuth web client
+- [ ] Voice Studio redesign (2026-11-23, DEPLOYED; email-only sign-in meanwhile, 11-30): owner creates a Google OAuth web client
   (origins https://d271zk8d8curic.cloudfront.net + https://d1zffrwq7b2rri.cloudfront.net), set VITE_GOOGLE_CLIENT_ID
   (client/env/*/studio.env) + STUDIO_GOOGLE_CLIENT_ID (lambda/.env.deployment*), redeploy studio client + Lambdas. Then live-test: book recording session ->
   reminders, two people in one 20-min test slot get two GPUs at -20 min, feedback releases the GPU.

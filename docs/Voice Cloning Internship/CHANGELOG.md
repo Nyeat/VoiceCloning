@@ -3124,3 +3124,19 @@
   `vite build` OK.
 - Deploy: e1c42cd pushed to separate-containers-new and codex/staging-multi-user-scaling; deploy-lambda dev + staging,
   deploy-client -Mode studio dev + staging; both live bundles checked for the new text. Not live-tested on a GPU.
+
+## 2026-11-30 — Voice Studio: email-only sign-in; staff test plan
+
+- Owner: normal users type an email and sign in (no password, no Google until a client ID exists); a new address gets
+  an account on the spot. Route `POST /api/studio/auth/login` {email, name?}; register route stays removed.
+  Super-user addresses are refused (409, Microsoft only); email sessions are passwordAccount, never super users.
+  Files: `lambda/studio/index.js` (emailLogin, identify via 'email'), `lambda/studio/accounts.js`
+  (validateEmailSignIn), `client/src/studio/StudioChrome.jsx` (EmailSignIn), `studioApi.js` (emailSignIn), `StudioApp.jsx`.
+  (b5280d6 briefly shipped email + password; replaced by 5ab195c the same morning.)
+- Step 6 / test-slot footer wording: feedback no longer "ends their testing" (`superLine.js`, `StudioApp.jsx`, 4b7df5a).
+- Tests: lambda 507/507, client 610/610, studio build OK. Live (headless browser, staging + dev): email box, no
+  password box, NTU address refused with the Microsoft message; `auth/login` with a bad email -> 400 on both.
+- Deploy: 4b7df5a pushed to separate-containers-new and codex/staging-multi-user-scaling; deploy-lambda dev + staging
+  (5ab195c), deploy-client -Mode studio dev + staging (4b7df5a).
+- Staff test plan doc (7 tests, 13 screenshots of the real UI from a local in-memory studio + Vite, sample people):
+  https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8. Not covered by screenshots: the GPU tester (needs a live GPU).
