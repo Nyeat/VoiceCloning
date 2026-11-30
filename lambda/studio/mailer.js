@@ -152,7 +152,7 @@ export const templates = {
     return {
       subject: 'Your voice test time was cancelled',
       ...layout('Your test time was cancelled', [
-        `Your GPU time on ${formatSgtRange(slot.start, slot.end)} was cancelled. Our team will email you a new time. You can still sign in and test your voice any time.`,
+        `Your GPU time on ${formatSgtRange(slot.start, slot.end)} was cancelled. Our team will email you a new time.`,
       ], studio ? { label: 'Open Voice Studio', url: studio } : null),
     };
   },
