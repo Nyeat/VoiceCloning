@@ -1,5 +1,5 @@
 // Shared pieces of the two Voice Studio sites: brand header, sign-in screen
-// (Google, Microsoft, email + password) and small UI atoms.
+// (Google, Microsoft, email only) and small UI atoms.
 import React, { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { HelpCircle, Loader2, LogOut, X } from 'lucide-react';
@@ -192,10 +192,10 @@ function GoogleSignIn({ onSignIn }) {
   );
 }
 
-// Email + password for normal users (any address; a new one is signed up on the spot).
-function PasswordSignIn({ onSignIn }) {
+// Email-only sign-in for normal users (owner 2026-11-30): type an email and go in;
+// a new address gets an account on the spot.
+function EmailSignIn({ onSignIn }) {
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const field = 'block h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20';
@@ -204,7 +204,7 @@ function PasswordSignIn({ onSignIn }) {
     setBusy(true);
     setError('');
     try {
-      await onSignIn({ email: email.trim(), password });
+      await onSignIn({ email: email.trim() });
     } catch (err) {
       setError(err?.response?.data?.error || err?.message || 'Could not sign in');
       setBusy(false);
@@ -212,13 +212,12 @@ function PasswordSignIn({ onSignIn }) {
   }
   return (
     <form onSubmit={submit} className="space-y-2.5">
-      <input required type="email" aria-label="Email" placeholder="Email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className={field} />
-      <input required type="password" aria-label="Password" placeholder="Password (8+ characters if new)" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" className={field} />
+      <input required type="email" aria-label="Email" placeholder="Your email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className={field} />
       <button type="submit" disabled={busy} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
         {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
         Sign in
       </button>
-      <p className="text-xs text-slate-500">First time? Enter your email and choose a password: your account is created at once.</p>
+      <p className="text-xs text-slate-500">First time? Just enter your email: your account is created at once.</p>
       {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
     </form>
   );
@@ -239,12 +238,12 @@ function FaqHalo({ onOpen }) {
 }
 
 /**
- * Sign-in page: email + password for normal users (owner 2026-11-30, while
+ * Sign-in page: email only for normal users (owner 2026-11-30, while
  * Google has no client ID), "Continue with Google" once VITE_GOOGLE_CLIENT_ID
  * is set, and "Continue with Microsoft" for NTU staff. faq: FAQ call-out.
  */
 export function SignInScreen({
-  product, headline, lines, accent = 'from-[#0f1b3d] to-[#16285a]', onGoogleSignIn = null, onPasswordSignIn = null, faq = null,
+  product, headline, lines, accent = 'from-[#0f1b3d] to-[#16285a]', onGoogleSignIn = null, onEmailSignIn = null, faq = null,
 }) {
   const auth = useAuth();
   const location = useLocation();
@@ -279,10 +278,10 @@ export function SignInScreen({
         <div className="mx-auto w-full max-w-sm">
           <Brand product={product} />
           <h2 className="mt-8 text-2xl sm:mt-10 font-semibold tracking-tight text-slate-900">Welcome</h2>
-          <p className="mt-1 text-sm text-slate-500">Sign in with your email and a password. NTU staff can use Microsoft.</p>
+          <p className="mt-1 text-sm text-slate-500">Enter your email to sign in. NTU staff can use Microsoft.</p>
           <div className="mt-6 space-y-2.5">
-            {onPasswordSignIn && <PasswordSignIn onSignIn={onPasswordSignIn} />}
-            {onPasswordSignIn && (
+            {onEmailSignIn && <EmailSignIn onSignIn={onEmailSignIn} />}
+            {onEmailSignIn && (
               <div className="flex items-center gap-3 py-2 text-xs text-slate-400" aria-hidden="true">
                 <span className="h-px flex-1 bg-slate-200" /> or <span className="h-px flex-1 bg-slate-200" />
               </div>

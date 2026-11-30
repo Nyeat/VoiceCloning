@@ -254,30 +254,30 @@ test('worker refusing a dispatch leaves the job queued', async () => {
   assert.ok(h);
 });
 
-test('email + password: a new address is signed up on the spot, then must use the same password', async () => {
+test('email-only sign-in: a new address gets an account on the spot, no password needed', async () => {
   const h = harness({ realAuth: true });
-  const first = await h.call('', 'POST', 'auth/login', { email: 'Dee.Lim@gmail.com', password: 'longenough' });
+  const first = await h.call('', 'POST', 'auth/login', { email: 'Dee.Lim@gmail.com' });
   assert.equal(first.status, 200, JSON.stringify(first.body));
   assert.equal(first.body.created, true);
   assert.equal(first.body.email, 'dee.lim@gmail.com');
+  assert.equal(first.body.name, 'dee lim');
   const me = await h.call('', 'GET', 'me', undefined, { 'x-vcs-entra-token': first.body.token });
   assert.equal(me.status, 200, JSON.stringify(me.body));
   assert.equal(me.body.role, 'lecturer');
-  assert.equal(me.body.account, 'password');
-  const again = await h.call('', 'POST', 'auth/login', { email: 'dee.lim@gmail.com', password: 'longenough' });
+  assert.equal(me.body.account, 'email');
+  const again = await h.call('', 'POST', 'auth/login', { email: 'dee.lim@gmail.com' });
   assert.equal(again.status, 200);
   assert.equal(again.body.created, undefined);
-  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'dee.lim@gmail.com', password: 'wrongwrong' })).status, 401);
-  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'new@gmail.com', password: 'short' })).status, 400);
-  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'x@ntu.edu.sg', password: 'longenough' })).status, 400, 'NTU uses Microsoft');
-  assert.equal((await h.call('', 'POST', 'auth/register', { email: 'dee.lim@gmail.com', password: 'longenough', name: 'Dee' })).status, 409);
+  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'not-an-email' })).status, 400);
+  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'x@ntu.edu.sg' })).status, 400, 'NTU uses Microsoft');
+  assert.equal((await h.call('', 'POST', 'auth/register', { email: 'e@gmail.com', password: 'longenough' })).status, 401, 'no register route');
 });
 
-test('a super user address cannot be signed up with a password', async () => {
+test('a super user address cannot sign in by email alone', async () => {
   const h = harness({ realAuth: true });
   const { updateState } = await import('./store.js');
   await updateState(h.store, (state) => { state.superusers.push({ email: 'boss@gmail.com', name: 'Boss' }); return null; });
-  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com', password: 'longenough' })).status, 409);
+  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com' })).status, 409);
 });
 
 test('a password identity is never a super user, even with a super user address', async () => {

@@ -18,7 +18,7 @@ import { listTrainedVoiceNames, bestModelsForVoice } from '../shared/trainedVoic
 import * as wf from './workflow.js';
 import { createS3StateStore, updateState } from './store.js';
 import {
-  ACCOUNTS_KEY, findAccount, hashPassword, normalizeAccounts, passwordMatches, requiresMicrosoft, validateRegistration,
+  ACCOUNTS_KEY, findAccount, normalizeAccounts, requiresMicrosoft, validateEmailSignIn,
 } from './accounts.js';
 import { createGoogleVerifier } from './googleToken.js';
 import { signStudioSession, STUDIO_SESSION_DAYS } from '../shared/studioSession.js';
@@ -454,41 +454,33 @@ export function createHandler({
       throw wf.clientError(401, 'Please sign in again');
     }
     if (identity?.synthetic || !identity?.email) throw wf.clientError(403, 'A signed-in account is required');
-    // Email + password is back for normal users while Google sign-in has no client ID (owner 2026-11-30).
+    // Email-only sessions (and older password ones) are unverified addresses (owner 2026-11-30).
     const passwordAccount = identity.passwordAccount === true;
-    const via = identity.via === 'google' ? 'google' : passwordAccount ? 'password' : 'microsoft';
+    const via = identity.via === 'google' ? 'google' : passwordAccount ? 'email' : 'microsoft';
     return { email: String(identity.email).trim().toLowerCase(), passwordAccount, via };
   }
 
-  // Email + password: an address with no account yet is signed up on the spot.
-  // Addresses are not verified, so super-user addresses cannot be signed up here
-  // (they use Microsoft, or a password account that already exists).
-  async function register(body) {
-    const { email, name } = validateRegistration(body, env);
+  // Email-only sign-in (owner 2026-11-30): type an email and go in; a new address
+  // gets an account on the spot. Nothing is verified, so super-user addresses
+  // cannot sign in this way (Microsoft only), and these sessions are never super users.
+  async function emailLogin(body) {
+    const { email, name } = validateEmailSignIn(body, env);
     const { state } = await store.read();
     if (wf.isSuperuser(state, email, env)) {
       throw wf.clientError(409, 'This address is a Voice Studio team account. Please sign in with Microsoft.');
     }
-    const passwordHash = await hashPassword(body.password);
+    let account = null;
+    let created = false;
     await updateState(service.accountStore, (accounts) => {
-      if (findAccount(accounts, email)) throw wf.clientError(409, 'An account with this email already exists. Sign in instead');
-      accounts.accounts.push({ email, name, passwordHash, createdAt: new Date(clock()).toISOString() });
+      account = findAccount(accounts, email);
+      if (!account) {
+        account = { email, name, createdAt: new Date(clock()).toISOString() };
+        accounts.accounts.push(account);
+        created = true;
+      }
       return null;
     });
-    return { ...session({ email, name, via: 'password' }), created: true };
-  }
-
-  async function login(body) {
-    const { state: accounts } = await service.accountStore.read();
-    const account = findAccount(accounts, body.email);
-    if (!account) {
-      const local = String(body.email || '').split('@')[0].replace(/[._+-]+/gu, ' ').trim();
-      return register({ ...body, name: String(body.name || '').trim() || local });
-    }
-    if (!account.passwordHash || !(await passwordMatches(String(body.password || ''), account.passwordHash))) {
-      throw wf.clientError(401, 'Wrong password for this email');
-    }
-    return session({ email: account.email, name: account.name, via: 'password' });
+    return { ...session({ email, name: account.name || name, via: 'email' }), ...(created ? { created: true } : {}) };
   }
 
   // Email + password addresses are not verified, so they are never super users.
@@ -708,8 +700,8 @@ export function createHandler({
     try {
       // "Sign in with Google": the only route without a token.
       // Sign-in routes: the only ones without a token.
-      if (method === 'POST' && parts.length === 2 && parts[0] === 'auth' && ['google', 'login', 'register'].includes(parts[1])) {
-        const handlers = { google: googleLogin, login, register };
+      if (method === 'POST' && parts.length === 2 && parts[0] === 'auth' && ['google', 'login'].includes(parts[1])) {
+        const handlers = { google: googleLogin, login: emailLogin };
         return ok(await handlers[parts[1]](body), {}, event);
       }
       const { email, passwordAccount, via } = await identify(event);

@@ -56,6 +56,16 @@ export function validateRegistration({ email, password, name }, env = process.en
   return { email: normalized, name: cleanName };
 }
 
+/** Email-only sign-in (owner 2026-11-30): checks the address and the name, no password. */
+export function validateEmailSignIn({ email, name }, env = process.env) {
+  const normalized = normalizeEmail(email);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(normalized) || normalized.length > 120) throw clientError(400, 'Enter a valid email address');
+  if (requiresMicrosoft(normalized, env)) throw clientError(400, 'NTU addresses sign in with Microsoft — use "Continue with Microsoft" instead');
+  const fallback = normalized.split('@')[0].replace(/[._+-]+/gu, ' ').trim();
+  const cleanName = String(name || fallback).replace(/[\u0000-\u001f\u007f]/gu, ' ').trim().slice(0, 80) || fallback;
+  return { email: normalized, name: cleanName };
+}
+
 export function findAccount(accounts, email) {
   const normalized = normalizeEmail(email);
   return accounts.accounts.find((account) => account.email === normalized) || null;

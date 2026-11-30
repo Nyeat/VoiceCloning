@@ -14,9 +14,9 @@ export async function createSubmission({ label, name, specialty = '', consent = 
   })).data;
 }
 
-/** Email + password sign-in; an address with no account yet is signed up on the spot. */
-export async function passwordSignIn({ email, password, name }) {
-  return (await api.post('/studio/auth/login', { email, password, ...(name ? { name } : {}) }, { vcsOptionalAuth: true })).data;
+/** Email-only sign-in; an address with no account yet gets one on the spot. */
+export async function emailSignIn({ email, name }) {
+  return (await api.post('/studio/auth/login', { email, ...(name ? { name } : {}) }, { vcsOptionalAuth: true })).data;
 }
 
 /** "Sign in with Google": credential is the Google ID token from Google Identity Services. */
