@@ -677,7 +677,8 @@ export function createHandler({
     return {
       jobs: state.jobs
         .filter((job) => job.status !== 'uploading' || now - Date.parse(job.createdAt) < 24 * 3600_000)
-        .map((job) => ({ ...wf.publicJob(job, estimates.get(job.id)), testSlot: wf.latestTestSlotFor(state, job.ownerEmail, job.createdAt) }))
+        .map((job) => ({ ...wf.publicJob(job, estimates.get(job.id)), testSlot: wf.latestTestSlotFor(state, job.ownerEmail, job.createdAt),
+          canReset: !job.recordingReopened && ['approved', 'scheduled'].includes(job.status) && wf.runFinished(state, job.ownerEmail, now) }))
         .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
       queue: wf.orderQueue(state.jobs).map((job) => job.id),
       slots: state.slots
@@ -799,10 +800,11 @@ export function createHandler({
           if (!superuser && wf.hasSubmittedVoice(state, email)) {
             throw wf.clientError(409, 'Your recordings are already submitted. We email you as your voice moves along.');
           }
-          // One voice, one run per person (owner 2026-11-24): a super user cannot start a
-          // second voice for someone whose run is not finished and reset.
-          if (forEmail && wf.hasSubmittedVoice(state, owner)) {
-            throw wf.clientError(409, `${body.forName || owner} already has a voice on the line. When it is finished, Reset them for another voice (or Withdraw it).`);
+          // One voice, one run per person (owner 2026-11-24). A finished run (approved,
+          // test slots over) is reset when the new set is sent (owner 2026-11-30);
+          // one still in progress refuses a second voice.
+          if (forEmail && wf.hasSubmittedVoice(state, owner) && !wf.runFinished(state, owner, now)) {
+            throw wf.clientError(409, `${body.forName || owner} already has a voice on the line (training, quality check, or a test slot still to come). Wait until it is finished, or Withdraw it.`);
           }
           const open = state.jobs.filter((job) => wf.sameNtuPerson(job.ownerEmail, owner) && ['uploading', 'queued'].includes(job.status));
           if (open.length >= 5) throw wf.clientError(429, `${forEmail || 'You'} already ${forEmail ? 'has' : 'have'} 5 recording sets waiting. Please wait for them to train.`);
@@ -868,7 +870,14 @@ export function createHandler({
           // Two sets started side by side: only one may go on the line (a super user's own reference sets are exempt).
           const ownReference = superuserOf(state, email, passwordAccount) && !sending.submittedBy;
           if (!ownReference && wf.hasSubmittedVoice(state, sending.ownerEmail, sending.id)) {
-            throw wf.clientError(409, 'This person already has a voice on the line. When it is finished, Reset them for another voice (or Withdraw it).');
+            // A super user's upload for someone whose run is finished starts their new
+            // voice: the old run is reset here, so their page and the line follow the
+            // new set (training, quality check, test slot). Otherwise refused.
+            if (!sending.submittedBy || !wf.runFinished(state, sending.ownerEmail, now)) {
+              throw wf.clientError(409, 'This person already has a voice on the line (training, quality check, or a test slot still to come). Wait until it is finished, or Withdraw it.');
+            }
+            const { reset } = wf.resetPerson(state, sending.ownerEmail, now);
+            for (const item of reset) wf.logCleanup(state, { actor: email, action: 'reset', job: item, from: item.status, note: 'new voice uploaded for them', now });
           }
           wf.submitJob(sending, { files, now });
           sending.totalSeconds = Math.round(totalSeconds);
@@ -1233,7 +1242,7 @@ export function createHandler({
           const { result } = await updateState(store, (state) => {
             const job = wf.findJob(state, parts[2]);
             if (!job) throw wf.clientError(404, 'Job not found');
-            const { reset } = wf.resetPerson(state, job.ownerEmail);
+            const { reset } = wf.resetPerson(state, job.ownerEmail, now);
             for (const item of reset) wf.logCleanup(state, { actor: email, action: 'reset', job: item, from: item.status, note: 'new run for another voice', now });
             return { jobId: job.id, ownerEmail: job.ownerEmail };
           });

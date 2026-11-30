@@ -625,3 +625,25 @@ test('two people sharing a test time each see their own slot as running', () => 
   assert.equal(wf.activeSlotFor(state, 'b@ntu.edu.sg', T0 + 61 * MIN)?.id, 's-b1');
   assert.equal(wf.activeSlotFor(state, 'b@ntu.edu.sg', T0 + 50 * MIN), null, 'warm-up is not the slot');
 });
+
+test('a run is finished once every voice is approved and its test slots are over (owner 2026-11-30)', () => {
+  const state = wf.emptyState();
+  const done = job(state, 'a1', 'a@ntu.edu.sg', 0);
+  done.status = 'approved'; done.approvedExpName = 'a1-voice';
+  const at = (min) => new Date(T0 + min * MIN).toISOString();
+  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0), false, 'approved, never tested: still on the line');
+  wf.addSlot(state, { id: 't1', start: at(60), end: at(80), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
+  wf.addSlot(state, { id: 't2', start: at(300), end: at(320), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
+  wf.publishSlots(state, T0);
+  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0 + 100 * MIN), false, 'a second slot is still to come');
+  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0 + 330 * MIN), true, 'both slots over, no feedback needed');
+  // A slot added later (any time) puts them back on the line until it is over.
+  wf.addSlot(state, { id: 't3', start: at(400), end: at(420), assigneeEmail: 'a@ntu.edu.sg', now: T0 + 330 * MIN });
+  wf.publishSlots(state, T0 + 330 * MIN);
+  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0 + 340 * MIN), false);
+  assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName: 'a1-voice', now: T0 + 340 * MIN, superuser: false }).reason, 'between-slots');
+  assert.throws(() => wf.resetPerson(state, 'a@ntu.edu.sg', T0 + 340 * MIN), /still on the line/u);
+  const { reset } = wf.resetPerson(state, 'a@ntu.edu.sg', T0 + 430 * MIN);
+  assert.equal(reset.length, 1);
+  assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName: 'a1-voice', now: T0 + 431 * MIN, superuser: false }).reason, 'not-approved', 'the reset voice is no longer theirs to test');
+});

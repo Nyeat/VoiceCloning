@@ -203,7 +203,7 @@ function JobDetail({ overview, onAction, line }) {
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={job.status} />
           {job.status === 'failed' && <Button variant="dark" size="sm" onClick={() => onAction(() => retryJob(job.id))}><RefreshCw size={13} /> Retry training</Button>}
-          {['approved', 'scheduled'].includes(job.status) && job.testingClosedAt && !job.recordingReopened && !confirmReset && <Button variant="outline" size="sm" onClick={() => { setConfirmReset(true); setConfirmWithdraw(false); }}><RefreshCw size={13} /> Reset for a new voice</Button>}
+          {job.canReset && !confirmReset && <Button variant="outline" size="sm" onClick={() => { setConfirmReset(true); setConfirmWithdraw(false); }}><RefreshCw size={13} /> Reset for a new voice</Button>}
           {!['training', 'cancelled'].includes(job.status) && !confirmWithdraw && <Button variant="ghost" size="sm" onClick={() => { setConfirmWithdraw(true); setConfirmReset(false); }}><X size={13} /> Withdraw</Button>}
         </div>
       </div>

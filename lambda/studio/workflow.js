@@ -566,7 +566,7 @@ export function cleanupRecords(state, now = Date.now()) {
       id: job.id, ownerEmail: job.ownerEmail, ownerName: job.ownerName, label: job.label, status: job.status,
       createdAt: job.createdAt, lastAt: lastAt ? iso(lastAt) : null, idleDays, stale, files: (job.files || []).length,
       // Finished run (approved and tested) not reset yet: Clean up offers "Reset for a new voice".
-      canReset: ['approved', 'scheduled'].includes(job.status) && Boolean(job.testingClosedAt) && !job.recordingReopened,
+      canReset: !job.recordingReopened && ['approved', 'scheduled'].includes(job.status) && runFinished(state, job.ownerEmail, now),
       reset: Boolean(job.recordingReopened),
       // Withdraw is for a run still in progress (e.g. training keeps failing), not
       // a finished one (Reset) and not while it is on the GPU.
@@ -1261,15 +1261,32 @@ export function withdrawPerson(state, email, now) {
  * finished voices stay testable from Quality check. Their recording page opens
  * again and their page no longer shows the old run.
  */
-export function resetPerson(state, email) {
-  const mine = state.jobs.filter((job) => sameNtuPerson(job.ownerEmail, email) && job.status !== 'cancelled' && !job.recordingReopened);
+export function resetPerson(state, email, now = Date.now()) {
+  const mine = currentRunOf(state, email);
   if (!mine.length) throw clientError(409, 'Nothing to reset: they can already record');
-  // Only when nothing of theirs is anywhere on the line: approved AND tested (feedback sent).
-  if (mine.some((job) => !['approved', 'scheduled'].includes(job.status) || !job.testingClosedAt)) {
-    throw clientError(409, 'Their voice is still on the line (not approved and tested yet); withdraw it instead');
+  // Only when nothing of theirs is anywhere on the line (runFinished).
+  if (!runFinished(state, email, now)) {
+    throw clientError(409, 'Their voice is still on the line (training, quality check, or a test slot still to come); withdraw it instead');
   }
   for (const job of mine) job.recordingReopened = true;
   return { reset: mine };
+}
+
+function currentRunOf(state, email) {
+  // Sets on the line: not withdrawn, not reset, and sent (an unsent upload is not on it).
+  return state.jobs.filter((job) => sameNtuPerson(job.ownerEmail, email) && !['cancelled', 'uploading'].includes(job.status) && !job.recordingReopened);
+}
+
+/**
+ * Their run is over (owner 2026-11-30): every set approved, no test slot still
+ * to come, and each voice tested (a test slot of it is over, or feedback sent).
+ * Only then may it be reset, by hand or by uploading a new voice for them.
+ */
+export function runFinished(state, email, now = Date.now()) {
+  const mine = currentRunOf(state, email);
+  if (!mine.length || mine.some((job) => !['approved', 'scheduled'].includes(job.status))) return false;
+  if (upcomingSlotFor(state, email, now, 'test')) return false;
+  return mine.every((job) => job.testingClosedAt || testSlotsOverFor(state, email, job.approvedExpName, now));
 }
 
 export function hasSubmittedVoice(state, email, exceptId = '') {
@@ -1334,7 +1351,8 @@ export function slotsToRemind(state, now) {
 
 function approvedVoicesOf(state, email) {
   return state.jobs
-    .filter((job) => sameNtuPerson(job.ownerEmail, email) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName)
+    // A reset run's voice is over for them (a new voice replaces it).
+    .filter((job) => sameNtuPerson(job.ownerEmail, email) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName && !job.recordingReopened)
     .map((job) => job.approvedExpName);
 }
 
@@ -1386,7 +1404,7 @@ export function visibleVoices(state, { email, superuser }) {
 /** The voice to load before a slot starts: the person's most recently approved one. */
 export function preloadVoiceFor(state, slot) {
   const approved = state.jobs
-    .filter((job) => sameNtuPerson(job.ownerEmail, slot.assigneeEmail) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName)
+    .filter((job) => sameNtuPerson(job.ownerEmail, slot.assigneeEmail) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName && !job.recordingReopened)
     .sort((a, b) => String(b.reviews.at(-1)?.at || '').localeCompare(String(a.reviews.at(-1)?.at || '')));
   return approved[0]?.approvedExpName || '';
 }

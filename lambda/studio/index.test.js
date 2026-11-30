@@ -618,6 +618,43 @@ test('one voice, one run: no second voice for someone until their run is reset',
   assert.equal((await send()).status, 200, 'a new voice after the reset');
 });
 
+test('uploading a new voice for someone whose run is finished resets it; their page follows the new set', async () => {
+  const h = harness();
+  const boss = 'boss@ntu.edu.sg';
+  const lee = 'lee@gmail.com';
+  const send = async () => {
+    const created = await h.call(boss, 'POST', 'submissions', { label: 'Lee voice', forEmail: lee, forName: 'Dr Lee' });
+    if (created.status !== 200) return created;
+    const presigned = await h.call(boss, 'POST', `submissions/${created.body.jobId}/presign`, { files: [{ name: 'a.wav', type: 'audio/wav' }] });
+    return h.call(boss, 'POST', `submissions/${created.body.jobId}/submit`, withAudio(presigned.body.uploads.map((u) => u.key)));
+  };
+  assert.equal((await send()).status, 200);
+  const { updateState } = await import('./store.js');
+  const at = (m) => new Date(T0 + m * MIN).toISOString();
+  await updateState(h.store, (state) => {
+    const first = state.jobs.find((job) => job.ownerEmail === lee);
+    first.status = 'approved';
+    first.approvedExpName = first.expName;
+    first.reviews.push({ decision: 'approve', expName: first.expName, at: at(1) });
+    return null;
+  });
+  // A test slot still to come: refused (owner 2026-11-30: deny while on the line).
+  await h.call(boss, 'POST', 'admin/slots', { kind: 'test', start: at(60), end: at(80), assigneeEmail: lee, assigneeName: 'Dr Lee' });
+  await h.call(boss, 'POST', 'admin/slots/publish', {});
+  const early = await send();
+  assert.equal(early.status, 409, 'a test slot is still to come');
+  assert.match(early.body.error, /test slot still to come/u);
+  // Slot over (no feedback needed): the new upload resets the old run by itself.
+  h.advance(90);
+  const fresh = await send();
+  assert.equal(fresh.status, 200, JSON.stringify(fresh.body));
+  const page = (await h.call(lee, 'GET', 'me')).body;
+  assert.equal(page.jobs.length, 1, 'only the new set on their page');
+  assert.equal(page.jobs[0].status, 'queued');
+  const overview = (await h.call(boss, 'GET', 'admin/overview')).body;
+  assert.ok((overview.cleanupLog || []).some((entry) => entry.action === 'reset' && /new voice uploaded/u.test(entry.note)), 'logged in Clean up');
+});
+
 test('sessions and test slots that are over are not sent to the console', async () => {
   const h = harness();
   const boss = 'boss@ntu.edu.sg';
