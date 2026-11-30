@@ -1337,7 +1337,7 @@ function JourneySteps({ step, retrain = false }) {
   );
 }
 
-function VoiceJourney({ job, now, testSlot, testingClosed = false, betweenSlots = false }) {
+function VoiceJourney({ job, now, testSlot, testingClosed = false }) {
   const step = journeyStep(job.status);
   const estimate = job.estimate;
   // A retrain after quality check goes round again: retraining → quality check → test.
@@ -1378,13 +1378,11 @@ function VoiceJourney({ job, now, testSlot, testingClosed = false, betweenSlots 
   } else if (job.status === 'ready' && testSlot) {
     // Feedback already sent in an earlier slot: thank them, then the next time.
     const lastFeedback = (job.feedback || []).at(-1);
-    title = lastFeedback || betweenSlots ? 'Your next test time is booked' : 'Your test time is booked';
+    title = lastFeedback ? 'Your next test time is booked' : 'Your test time is booked';
     body = (
       <>
         {lastFeedback && <p>Thank you: we received your feedback on {formatSgt(lastFeedback.at)} SGT.</p>}
-        <p>{lastFeedback || betweenSlots ? 'Your next test time: ' : ''}<b>{formatRange(testSlot.start, testSlot.end)}</b> ({relativeFromNow(testSlot.start, now)}). A GPU is warmed up just for you before it starts; we email you that morning.</p>
-        {/* Owner 2026-11-30: after a slot, testing waits for the next one. */}
-        {betweenSlots && <p>You can test your voice again when it starts. This page opens the tester by itself then.</p>}
+        <p>{lastFeedback ? 'Your next test time: ' : ''}<b>{formatRange(testSlot.start, testSlot.end)}</b> ({relativeFromNow(testSlot.start, now)}). A GPU is warmed up just for you before it starts; we email you that morning.</p>
       </>
     );
   } else if (job.status === 'ready' && testingClosed) {
@@ -1423,13 +1421,12 @@ function LecturerHome({ me: initialMe, refresh }) {
   // slot does (owner 2026-11-30, server voiceAccess 'slots-over'). Feedback stays
   // open for every ready voice.
   const testable = ready.filter((job) => job.voiceName);
-  const accessOf = Object.fromEntries((me.voices || []).map((voice) => [voice.voiceName, voice.access]));
-  const openToTest = testable.filter((job) => accessOf[job.voiceName]?.allowed !== false);
-  const slotsOver = testable.length > 0 && openToTest.length === 0
-    && testable.some((job) => accessOf[job.voiceName]?.reason === 'slots-over');
-  // A slot is over and the next is booked: no testing until it starts (owner 2026-11-30).
-  const betweenSlots = testable.length > 0 && openToTest.length === 0
-    && testable.some((job) => accessOf[job.voiceName]?.reason === 'between-slots');
+  // Every voice of theirs they may test now, newest first: earlier runs too
+  // (owner 2026-11-30), switched on their one GPU.
+  const openVoices = (me.voices || []).filter((voice) => voice.access?.allowed);
+  const voiceLabels = Object.fromEntries(openVoices.filter((voice) => voice.label).map((voice) => [voice.voiceName, voice.label]));
+  const slotsOver = (me.voices || []).length > 0 && openVoices.length === 0
+    && (me.voices || []).some((voice) => voice.access?.reason === 'slots-over');
   const submitted = me.jobs.filter((job) => !['uploading', 'cancelled'].includes(job.status));
   // Sets still on their way; once every one is tested, the newest shows "session finished".
   const finished = (job) => job.status === 'ready' && Boolean(job.testingClosedAt);
@@ -1444,7 +1441,7 @@ function LecturerHome({ me: initialMe, refresh }) {
   const feedbackTarget = testable.find((job) => job.id === feedbackJob) || testable[0];
   // Outside a slot the GPU starts only when they ask (a cold start just for them).
   const [testNow, setTestNow] = useState(false);
-  const testing = openToTest.length > 0 && (Boolean(slot) || testNow);
+  const testing = openVoices.length > 0 && (Boolean(slot) || testNow);
 
   // Re-read at test-slot boundaries so testing unlocks and locks on time.
   useEffect(() => {
@@ -1488,7 +1485,7 @@ function LecturerHome({ me: initialMe, refresh }) {
           )}
           <p className="text-sm text-white/85">Paste some text to hear it read in your voice, or chat with it. Fix any word it says wrongly in the Pronunciation panel. Send your feedback below whenever you like — you can keep testing after it.</p>
         </div>
-        <TestBench voiceNames={openToTest.map((job) => job.voiceName)} canApply audience="lecturer" slotWarm={slot?.warm || null} />
+        <TestBench voiceNames={openVoices.map((voice) => voice.voiceName)} voiceLabels={voiceLabels} canApply audience="lecturer" slotWarm={slot?.warm || null} />
         {feedbackTarget && (
           <div className="space-y-2">
             {testable.length > 1 && (
@@ -1509,7 +1506,7 @@ function LecturerHome({ me: initialMe, refresh }) {
     // Sent: only the status of what comes next, never the recording page again.
     content = (
       <>
-        {journeys.map((job) => <VoiceJourney key={job.id} job={job} now={now} testSlot={job.status === 'ready' ? testSlot : null} testingClosed={slotsOver} betweenSlots={betweenSlots} />)}
+        {journeys.map((job) => <VoiceJourney key={job.id} job={job} now={now} testSlot={job.status === 'ready' ? testSlot : null} testingClosed={slotsOver} />)}
         {/* Their test time is over but they have not sent feedback yet: ask for it
             here too, so the finished page is not a dead end (owner 2026-11-25). */}
         {(me.testedSlot || slotsOver) && !testSlot && feedbackTarget && !feedbackTarget.testingClosedAt && (
@@ -1528,7 +1525,7 @@ function LecturerHome({ me: initialMe, refresh }) {
             <FeedbackForm key={feedbackTarget.id} job={feedbackTarget} testingClosed={slotsOver} onSent={(view) => { if (view?.jobs) setMe(view); }} />
           </div>
         )}
-        {openToTest.length > 0 && (
+        {openVoices.length > 0 && (
           <Card className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
             <div className="min-w-0 flex-1 basis-64">
               <p className="font-semibold text-slate-900">{testSlot ? 'Want to try it before your test time?' : 'Want to test it now?'}</p>

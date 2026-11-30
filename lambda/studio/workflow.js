@@ -1286,7 +1286,7 @@ export function runFinished(state, email, now = Date.now()) {
   const mine = currentRunOf(state, email);
   if (!mine.length || mine.some((job) => !['approved', 'scheduled'].includes(job.status))) return false;
   if (upcomingSlotFor(state, email, now, 'test')) return false;
-  return mine.every((job) => job.testingClosedAt || testSlotsOverFor(state, email, job.approvedExpName, now));
+  return mine.every((job) => job.testingClosedAt) || testSlotsOverFor(state, email, now);
 }
 
 export function hasSubmittedVoice(state, email, exceptId = '') {
@@ -1349,22 +1349,31 @@ export function slotsToRemind(state, now) {
     && now < ms(slot.start));
 }
 
-function approvedVoicesOf(state, email) {
+// Every approved voice of theirs, earlier (reset) runs too (owner 2026-11-30:
+// they test and switch between all their voices), newest approval first.
+function approvedJobsOf(state, email) {
   return state.jobs
-    // A reset run's voice is over for them (a new voice replaces it).
-    .filter((job) => sameNtuPerson(job.ownerEmail, email) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName && !job.recordingReopened)
-    .map((job) => job.approvedExpName);
+    .filter((job) => sameNtuPerson(job.ownerEmail, email) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName)
+    .sort((a, b) => lastApprovalAt(b) - lastApprovalAt(a));
+}
+
+function approvedVoicesOf(state, email) {
+  return approvedJobsOf(state, email).map((job) => job.approvedExpName);
+}
+
+function lastApprovalAt(job) {
+  const approvals = (job.reviews || []).filter((review) => review.decision === 'approve');
+  return ms((approvals.at(-1) || job.reviews?.at(-1))?.at) || 0;
 }
 
 /**
  * Whether this person may load and speak with this voice right now.
  * Super users review any voice at any time, on their own GPU. A lecturer uses
- * only their own approved voices, on a GPU of their own: during their test
- * slot, or on demand (cold start) before their first slot. Owner 2026-11-30:
- * "either test before first slot or during slot" — once one of their slots for
- * this voice is over, they test only inside a slot ('between-slots' while
- * another is booked, 'slots-over' after the last). A newly approved voice
- * starts over. Feedback changes nothing.
+ * only their own approved voices (all of them, earlier runs too), on a GPU of
+ * their own: warmed for their test slot, or started on demand (cold start)
+ * before, between or after-booking slots. Owner 2026-11-30: testing closes only
+ * once their last booked test slot is over ('slots-over'); adding a slot opens
+ * it again, and so does a newly approved voice. Feedback changes nothing.
  */
 export function voiceAccess(state, { email, voiceName, now, superuser }) {
   const ownApproved = approvedVoicesOf(state, email).includes(voiceName);
@@ -1373,22 +1382,17 @@ export function voiceAccess(state, { email, voiceName, now, superuser }) {
   if (!ownApproved) return { allowed: false, reason: 'not-approved' };
   if (active) return { allowed: true, reason: 'in-slot', slot: active };
   const upcoming = upcomingSlotFor(state, email, now, 'test');
-  if (testSlotsOverFor(state, email, voiceName, now)) {
-    return { allowed: false, reason: upcoming ? 'between-slots' : 'slots-over', slot: upcoming };
-  }
+  if (!upcoming && testSlotsOverFor(state, email, now)) return { allowed: false, reason: 'slots-over' };
   return { allowed: true, reason: 'on-demand', slot: upcoming };
 }
 
-/** When this voice was approved (its job's last approval), ms or 0. */
-function approvedAtOf(state, email, voiceName) {
-  const job = state.jobs.find((item) => sameNtuPerson(item.ownerEmail, email) && item.approvedExpName === voiceName);
-  const approvals = (job?.reviews || []).filter((review) => review.decision === 'approve' && (!review.expName || review.expName === voiceName));
-  return ms(approvals.at(-1)?.at) || 0;
-}
-
-/** This person had a published test slot for this voice and it is over. */
-function testSlotsOverFor(state, email, voiceName, now) {
-  const since = approvedAtOf(state, email, voiceName);
+/**
+ * This person had a published test slot since their newest voice was approved,
+ * and it is over (a newly approved voice starts a fresh round of testing).
+ */
+function testSlotsOverFor(state, email, now) {
+  const newest = approvedJobsOf(state, email)[0];
+  const since = newest ? lastApprovalAt(newest) : 0;
   return liveSlots(state).some((slot) => slotKind(slot) === 'test' && slot.status === 'published'
     && sameNtuPerson(slot.assigneeEmail, email) && slotEnd(slot) <= now && slotEnd(slot) > since);
 }
@@ -1403,10 +1407,7 @@ export function visibleVoices(state, { email, superuser }) {
 
 /** The voice to load before a slot starts: the person's most recently approved one. */
 export function preloadVoiceFor(state, slot) {
-  const approved = state.jobs
-    .filter((job) => sameNtuPerson(job.ownerEmail, slot.assigneeEmail) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName && !job.recordingReopened)
-    .sort((a, b) => String(b.reviews.at(-1)?.at || '').localeCompare(String(a.reviews.at(-1)?.at || '')));
-  return approved[0]?.approvedExpName || '';
+  return approvedJobsOf(state, slot.assigneeEmail)[0]?.approvedExpName || '';
 }
 
 /**

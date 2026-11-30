@@ -527,13 +527,13 @@ test('feedback never ends a slot or closes testing, before, during or after slot
   assert.equal(nat.testingClosedAt, new Date(T0 + 10 * MIN).toISOString(), 'first feedback time is kept');
   assert.equal(wf.findSlot(state, 's1').completedAt, undefined, 'the slot keeps running');
   assert.equal(asNat(T0 + 46 * MIN), 'in-slot');
-  assert.equal(asNat(T0 + 120 * MIN), 'between-slots', 'between slots: no testing (owner 2026-11-30)');
+  assert.equal(asNat(T0 + 120 * MIN), 'on-demand', 'between slots: cold start on demand (owner 2026-11-30)');
   assert.equal(wf.gpuHolds(state, T0 + 280 * MIN)[0]?.slot.id, 's2', 'the next slot still warms');
   assert.equal(asNat(T0 + 310 * MIN), 'in-slot');
   assert.equal(asNat(T0 + 400 * MIN), 'slots-over', 'after the last slot');
   wf.addSlot(state, { id: 's3', start: new Date(T0 + 500 * MIN).toISOString(), end: new Date(T0 + 560 * MIN).toISOString(), assigneeEmail: 'nat@ntu.edu.sg', now: T0 + 400 * MIN });
   wf.publishSlots(state, T0 + 400 * MIN);
-  assert.equal(asNat(T0 + 410 * MIN), 'between-slots', 'a new slot after the last: test only inside it');
+  assert.equal(asNat(T0 + 410 * MIN), 'on-demand', 'a slot added after the last opens testing again, before it too');
   assert.equal(asNat(T0 + 501 * MIN), 'in-slot');
 });
 
@@ -641,9 +641,24 @@ test('a run is finished once every voice is approved and its test slots are over
   wf.addSlot(state, { id: 't3', start: at(400), end: at(420), assigneeEmail: 'a@ntu.edu.sg', now: T0 + 330 * MIN });
   wf.publishSlots(state, T0 + 330 * MIN);
   assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0 + 340 * MIN), false);
-  assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName: 'a1-voice', now: T0 + 340 * MIN, superuser: false }).reason, 'between-slots');
+  assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName: 'a1-voice', now: T0 + 340 * MIN, superuser: false }).reason, 'on-demand', 'between slots');
   assert.throws(() => wf.resetPerson(state, 'a@ntu.edu.sg', T0 + 340 * MIN), /still on the line/u);
   const { reset } = wf.resetPerson(state, 'a@ntu.edu.sg', T0 + 430 * MIN);
   assert.equal(reset.length, 1);
-  assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName: 'a1-voice', now: T0 + 431 * MIN, superuser: false }).reason, 'not-approved', 'the reset voice is no longer theirs to test');
+  assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName: 'a1-voice', now: T0 + 431 * MIN, superuser: false }).reason, 'slots-over', 'the reset voice stays theirs; closed until a new slot or voice');
+});
+
+test('a lecturer tests all their voices (earlier runs too); a slot loads the newest approved one', () => {
+  const state = wf.emptyState();
+  const old = job(state, 'o1', 'a@ntu.edu.sg', 0);
+  old.status = 'approved'; old.approvedExpName = 'old-voice'; old.recordingReopened = true;
+  old.reviews.push({ decision: 'approve', at: new Date(T0).toISOString() });
+  const fresh = job(state, 'n1', 'a@ntu.edu.sg', 1);
+  fresh.status = 'approved'; fresh.approvedExpName = 'new-voice';
+  fresh.reviews.push({ decision: 'approve', at: new Date(T0 + 10 * MIN).toISOString() });
+  assert.deepEqual(wf.visibleVoices(state, { email: 'a@ntu.edu.sg', superuser: false }), ['new-voice', 'old-voice'], 'newest first');
+  assert.equal(wf.preloadVoiceFor(state, { assigneeEmail: 'a@ntu.edu.sg' }), 'new-voice');
+  for (const voiceName of ['new-voice', 'old-voice']) {
+    assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName, now: T0 + 20 * MIN, superuser: false }).allowed, true, voiceName);
+  }
 });

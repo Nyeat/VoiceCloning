@@ -618,8 +618,10 @@ export function createHandler({
       jobs,
       queueLength: wf.orderQueue(state.jobs.filter((job) => !job.fixture)).length + (state.jobs.some((job) => job.status === 'training' && !job.fixture) ? 1 : 0),
       trainingMinutes: wf.trainingMinutes(state, env),
+      // Every voice of theirs, newest first (earlier runs too), with its name.
       voices: wf.visibleVoices(state, { email, superuser: false }).map((voiceName) => ({
         voiceName,
+        label: state.jobs.find((job) => job.approvedExpName === voiceName)?.label || '',
         access: wf.voiceAccess(state, { email, voiceName, now, superuser: false }),
       })),
       // Whether recording is open now (sessions never change it).
