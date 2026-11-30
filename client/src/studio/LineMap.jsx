@@ -50,7 +50,38 @@ function LineMapCard({ line }) {
           <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Waiting on you</li>
         </ul>
       </div>
-      <div className="overflow-x-auto pb-1">
+      {/* Phones: the six stops top to bottom, each with who is there. */}
+      <ol className="relative mt-3 space-y-4 md:hidden">
+        <span aria-hidden="true" className="absolute bottom-6 left-[13px] top-3 w-1 rounded-full bg-primary" />
+        {STOPS.map((stop) => {
+          const info = line.stops[stop.key];
+          const shown = info.people.slice(0, MAX_CHIPS);
+          return (
+            <li key={stop.key} className="relative flex gap-3">
+              <Link to={stop.path} aria-label={`Step ${stop.n}: ${stop.label}`} className="relative h-fit rounded-full ring-4 ring-white">
+                <StationDot stop={stop} />
+                {info.alerts > 0 && <span className="absolute -right-2 -top-2 z-20 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-amber-500 px-1 text-[11px] font-bold text-stone-900">{info.alerts}</span>}
+              </Link>
+              <div className="min-w-0 flex-1">
+                <p className="flex flex-wrap items-center gap-2">
+                  <Link to={stop.path} className="text-sm font-bold text-slate-900 hover:underline">{stop.label}</Link>
+                  <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', stop.kind === 'you' ? 'bg-blue-100 text-blue-900' : 'bg-slate-100 text-slate-600')}>{stop.who}</span>
+                </p>
+                <div className="mt-1.5 flex flex-col gap-1.5">
+                  {shown.map((rider) => <PersonChip key={rider.email} rider={rider} />)}
+                  {info.people.length > MAX_CHIPS && <Link to={stop.path} className="text-xs font-semibold text-primary hover:underline">+{info.people.length - MAX_CHIPS} more</Link>}
+                  {info.people.length === 0 && <p className="text-xs text-slate-500">Nobody</p>}
+                </div>
+              </div>
+            </li>
+          );
+        })}
+        <li className="relative flex items-center gap-3">
+          <span aria-hidden="true" className="flex w-7 justify-center"><span className="h-5 w-5 rounded-[5px] border-[4px] border-primary bg-white" /></span>
+          <span className="text-xs font-bold text-slate-700">Voice done</span>
+        </li>
+      </ol>
+      <div className="hidden overflow-x-auto pb-1 md:block">
         <div className="relative min-w-[900px] pt-4">
           <span aria-hidden="true" className="absolute left-[calc((100%-72px)/12)] right-9 top-[37px] h-1.5 rounded-full bg-primary" />
           <div className="grid grid-cols-[repeat(6,minmax(0,1fr))_72px] items-start">
@@ -136,7 +167,26 @@ function RidersTable({ riders }) {
         <p className="text-xs text-slate-600">The ones waiting on you come first</p>
       </div>
       {riders.length === 0 ? <p className="px-5 py-6 text-sm text-slate-600">Nobody is on the line yet. Start by booking a recording session.</p> : (
-        <div className="overflow-x-auto">
+        <>
+        {/* Phones: one card per lecturer, so no column is squeezed to a word per line. */}
+        <ul className="divide-y divide-slate-100 md:hidden">
+          {riders.map((rider) => (
+            <li key={rider.email} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3.5">
+              <div className="min-w-0 flex-1 basis-48">
+                <p className="font-semibold text-slate-900 [overflow-wrap:anywhere]">{rider.name}</p>
+                <p className="text-xs text-slate-600 [overflow-wrap:anywhere]">{rider.email}</p>
+                <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                  <span className={cn('rounded-full px-2 py-0.5 font-semibold', rider.alert ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-700')}>{STOP_BY_KEY[rider.stop].n}. {STOP_BY_KEY[rider.stop].label}</span>
+                  <span className="text-slate-600">{riderNote(rider)}</span>
+                </p>
+              </div>
+              {rider.alert
+                ? <Link to={rider.href} className="inline-flex min-h-10 shrink-0 items-center rounded-lg bg-primary px-3.5 text-[13px] font-semibold text-white hover:bg-primary/90">{CTA[rider.stop] || 'Open'}</Link>
+                : <Link to={rider.href} className="inline-flex min-h-10 shrink-0 items-center rounded-lg px-2 text-[13px] font-medium text-slate-600 ring-1 ring-slate-200 hover:text-slate-900">{rider.done ? 'Read feedback' : 'View'}</Link>}
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full border-collapse text-sm md:min-w-[720px]">
             <thead>
               <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-slate-600">
@@ -162,6 +212,7 @@ function RidersTable({ riders }) {
             </tbody>
           </table>
         </div>
+        </>
       )}
     </section>
   );

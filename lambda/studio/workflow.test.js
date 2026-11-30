@@ -430,6 +430,14 @@ test('editing a published test slot changes nothing live until Publish (owner 20
   const later = wf.applyPendingEdits(state, T0 + 36 * MIN);
   wf.publishSlots(state, T0 + 36 * MIN);
   assert.equal(wf.gpuToRelease(state, later[0], T0 + 36 * MIN), 'a@ntu.edu.sg');
+  // Moved to just past the warm-up window (starts in 45 min): kept, not stopped and rebooted.
+  wf.editSlot(state, 's1', { start: at(36 + 45), end: at(36 + 65) }, T0 + 36 * MIN);
+  slot.warm = { state: 'READY' };
+  slot.gpuReleasedAt = null;
+  const near = wf.applyPendingEdits(state, T0 + 36 * MIN);
+  wf.publishSlots(state, T0 + 36 * MIN);
+  assert.equal(wf.gpuHolds(state, T0 + 36 * MIN).length, 0, 'not warming yet');
+  assert.equal(wf.gpuToRelease(state, near[0], T0 + 36 * MIN), '', 'next slot within the hour: GPU kept');
 });
 
 test('a test slot never published is edited directly (no held changes)', () => {
@@ -439,6 +447,20 @@ test('a test slot never published is edited directly (no held changes)', () => {
   wf.editSlot(state, 's1', { start: at(60), end: at(80) }, T0);
   const slot = wf.findSlot(state, 's1');
   assert.deepEqual([slot.status, slot.start, slot.pending ?? null], ['draft', at(60), null]);
+});
+
+test('clean up lists live runs only; Withdraw only while a run is in progress', () => {
+  const state = wf.emptyState();
+  const make = (id, status) => { const job = wf.createJob(state, { id, ownerEmail: `${id}@example.com`, expName: id, now: T0 }); job.status = status; return job; };
+  make('done', 'approved').testingClosedAt = new Date(T0).toISOString();
+  make('failing', 'failed');
+  make('gpu', 'training');
+  make('gone', 'cancelled');
+  const byId = Object.fromEntries(wf.cleanupRecords(state, T0).map((record) => [record.id, record]));
+  assert.equal(byId.gone, undefined, 'a withdrawn set leaves the list');
+  assert.deepEqual([byId.done.canReset, byId.done.canWithdraw], [true, false]);
+  assert.equal(byId.failing.canWithdraw, true);
+  assert.equal(byId.gpu.canWithdraw, false);
 });
 
 test('clean up: a stale set is deleted for good, its future test slots go, and it is logged', () => {
@@ -512,6 +534,23 @@ test('feedback never ends a slot or closes testing, before, during or after slot
   wf.addSlot(state, { id: 's3', start: new Date(T0 + 500 * MIN).toISOString(), end: new Date(T0 + 560 * MIN).toISOString(), assigneeEmail: 'nat@ntu.edu.sg', now: T0 + 400 * MIN });
   wf.publishSlots(state, T0 + 400 * MIN);
   assert.equal(asNat(T0 + 410 * MIN), 'on-demand', 'a new test slot reopens testing before it');
+});
+
+test('a super user deletes one feedback entry; testingClosedAt follows what is left', () => {
+  const state = wf.emptyState();
+  const nat = job(state, 'n1', 'nat@ntu.edu.sg', 0);
+  nat.status = 'approved';
+  const first = new Date(T0 + 10 * MIN).toISOString();
+  const second = new Date(T0 + 45 * MIN).toISOString();
+  wf.addFeedback(nat, { email: 'nat@ntu.edu.sg', rating: 3, now: T0 + 10 * MIN });
+  wf.addFeedback(nat, { email: 'nat@ntu.edu.sg', rating: 4, now: T0 + 45 * MIN });
+  assert.equal(wf.deleteFeedback(nat, first).rating, 3);
+  assert.deepEqual(nat.feedback.map((entry) => entry.at), [second]);
+  assert.equal(nat.testingClosedAt, second, 'now the earliest remaining entry');
+  wf.deleteFeedback(nat, second);
+  assert.equal(nat.feedback.length, 0);
+  assert.equal(nat.testingClosedAt, null, 'no feedback left: not tested');
+  assert.throws(() => wf.deleteFeedback(nat, second), /no longer there/u);
 });
 
 test('withdraw takes the voice off the line and its test slots, keeps recording sessions, reopens recording', () => {

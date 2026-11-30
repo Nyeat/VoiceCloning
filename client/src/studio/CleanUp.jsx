@@ -1,14 +1,14 @@
-// Tools > Clean up (owner 2026-11-24): stale entries on the line (a test set,
-// an approved voice nobody will test, an upload that never finished) can be
-// withdrawn or deleted for good. Delete removes only the record —
-// recordings and trained voices stay in storage. Every action is logged.
+// Tools > Clean up (owner 2026-11-24, simplified 2026-11-30): one entry per
+// person's run. A finished run (approved + tested) gets "Reset for a new voice";
+// a run still in progress (upload, queue, QC, failed) can be withdrawn, which
+// takes it off this list. No Delete. Every action is logged.
 import React, { useMemo, useState } from 'react';
 import { History, RefreshCw, RotateCcw, Trash2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { cancelJob, clearCleanupLog, deleteJob, formatSgt, resetPerson } from './studioApi.js';
+import { cancelJob, clearCleanupLog, formatSgt, resetPerson } from './studioApi.js';
 import { Button, Card, StatusPill } from './StudioChrome.jsx';
 
-const ACTION_COPY = { deleted: 'Deleted', withdrawn: 'Withdrew', restored: 'Restored', reset: 'Reset for a new voice' };
+const ACTION_COPY = { deleted: 'Deleted', withdrawn: 'Withdrew', restored: 'Restored', reset: 'Reset for a new voice', 'feedback-deleted': 'Deleted feedback from' };
 
 export function CleanUp({ overview, onAction }) {
   const [filter, setFilter] = useState('stale');
@@ -24,9 +24,8 @@ export function CleanUp({ overview, onAction }) {
       <header>
         <h1 className="text-xl font-semibold text-slate-900">Clean up</h1>
         <p className="mt-1 max-w-2xl text-sm text-slate-600">
-          <b>Withdraw</b> takes that person's voice off the line (sets, training, QC, test slots) and opens their recording page again; recording sessions stay. It cannot be undone.
-          {' '}<b>Reset for a new voice</b> (once a run is approved and tested) opens recording for another voice without withdrawing anything.
-          {' '}<b>Delete</b> removes just this entry, for good; their recordings and trained voices stay in storage.
+          <b>Reset for a new voice</b> (once a run is approved and tested) opens recording for another voice; nothing is withdrawn.
+          {' '}<b>Withdraw</b> (only while a run is still in progress, e.g. training keeps failing) takes it off the line and this list, cancels their test slots and opens their recording page again. Recordings stay in storage; it cannot be undone.
         </p>
       </header>
 
@@ -67,16 +66,13 @@ export function CleanUp({ overview, onAction }) {
                   {record.canReset && (
                     <Button size="sm" variant="outline" onClick={() => onAction(() => resetPerson(record.id))} title="Their run is finished: open recording for another voice (nothing is withdrawn)"><RefreshCw size={14} /> Reset for a new voice</Button>
                   )}
-                  {!['cancelled', 'training'].includes(record.status) && (
-                    <Button size="sm" variant="outline" onClick={() => onAction(() => cancelJob(record.id))}><RotateCcw size={14} /> Withdraw</Button>
-                  )}
-                  {record.status !== 'training' && (confirm === record.id ? (
+                  {record.canWithdraw && (confirm === record.id ? (
                     <>
-                      <Button size="sm" variant="danger" onClick={() => onAction(() => deleteJob(record.id)).then(() => setConfirm(''))}>Delete for good</Button>
+                      <Button size="sm" variant="danger" onClick={() => onAction(() => cancelJob(record.id)).then(() => setConfirm(''))}>Withdraw for good</Button>
                       <Button size="sm" variant="ghost" onClick={() => setConfirm('')}>Keep</Button>
                     </>
                   ) : (
-                    <Button size="sm" variant="ghost" onClick={() => setConfirm(record.id)} aria-label={`Delete ${record.ownerName || record.ownerEmail}`}><Trash2 size={14} /> Delete</Button>
+                    <Button size="sm" variant="outline" onClick={() => setConfirm(record.id)}><RotateCcw size={14} /> Withdraw</Button>
                   ))}
                   {record.status === 'training' && <span className="text-xs text-slate-500">On the GPU now</span>}
                 </div>
@@ -99,7 +95,7 @@ export function CleanUp({ overview, onAction }) {
           ))}
         </div>
         {log.length === 0 ? (
-          <p className="px-5 py-6 text-sm text-slate-500">Nothing withdrawn or deleted yet.</p>
+          <p className="px-5 py-6 text-sm text-slate-500">Nothing withdrawn or reset yet.</p>
         ) : (
           <ul className="divide-y divide-slate-100 text-sm">
             {log.map((entry) => (

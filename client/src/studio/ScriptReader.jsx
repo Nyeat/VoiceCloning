@@ -11,8 +11,10 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
-  createContinuousRecorder, listMicrophones, microphoneErrorText, microphoneSupported,
+  createContinuousRecorder, listMicrophones, microphoneErrorText, microphoneSupported, microphonesNamed, unlockMicrophoneList,
 } from './wavRecorder.js';
+
+const MIC_KEY = 'vs-studio-mic';
 import { Button, Card, Notice, formatDuration } from './StudioChrome.jsx';
 import { highlightParts, knownTextOf } from './specialtyTerms.js';
 
@@ -70,13 +72,41 @@ export function ScriptReader({
   const recorderRef = useRef(null);
   const touchRef = useRef(null);
   const [mics, setMics] = useState([]);
-  const [micId, setMicId] = useState('');
+  // The picked microphone is remembered on this device (phone or desktop).
+  const [micId, setMicIdState] = useState(() => { try { return localStorage.getItem(MIC_KEY) || ''; } catch { return ''; } });
+  const setMicId = useCallback((id) => {
+    setMicIdState(id);
+    try { if (id) localStorage.setItem(MIC_KEY, id); else localStorage.removeItem(MIC_KEY); } catch { /* private mode */ }
+  }, []);
+  const [activeMic, setActiveMic] = useState('');
+  const [findingMics, setFindingMics] = useState(false);
   const refreshMics = useCallback(() => { listMicrophones().then(setMics).catch(() => setMics([])); }, []);
   useEffect(() => {
     refreshMics();
     navigator.mediaDevices?.addEventListener?.('devicechange', refreshMics);
     return () => navigator.mediaDevices?.removeEventListener?.('devicechange', refreshMics);
   }, [refreshMics]);
+  const micsNamed = microphonesNamed(mics);
+  const pickable = mics.filter((mic) => mic.deviceId !== 'default' && mic.deviceId !== 'communications');
+  // A picked microphone that was unplugged (or a headset that went away) falls
+  // back to the default instead of failing on Start.
+  useEffect(() => {
+    if (micId && micsNamed && !pickable.some((mic) => mic.deviceId === micId)) setMicId('');
+  }, [micId, micsNamed, pickable, setMicId]);
+  // Before the first recording the browser hides the list; one tap asks for
+  // the microphone, so every microphone shows up in the picker.
+  async function findMics() {
+    setFindingMics(true);
+    setError('');
+    try {
+      await unlockMicrophoneList();
+      setMics(await listMicrophones());
+    } catch (err) {
+      setError(microphoneErrorText(err));
+    } finally {
+      setFindingMics(false);
+    }
+  }
   const last = script.length - 1;
   const section = script[Math.min(index, last)];
   const live = phase === 'recording' || phase === 'paused';
@@ -143,6 +173,11 @@ export function ScriptReader({
       });
       await recorderRef.current.start();
       refreshMics(); // labels appear once permission is given
+      const used = recorderRef.current.device();
+      setActiveMic(used.label);
+      if (micId && used.id && used.id !== micId) {
+        setError(`Your browser used “${used.label || 'another microphone'}” instead of the one picked. Press Finish, pick the microphone again, then Start.`);
+      }
       setElapsed(0);
       setVisited(new Set());
       setPhase('recording');
@@ -280,14 +315,19 @@ export function ScriptReader({
             <Button variant="dark" size="sm" onClick={next.onClick}>{next.label} <ArrowRight size={14} aria-hidden="true" /></Button>
           </Notice>
         )}
-        {phase === 'idle' && mics.length > 1 && (
-          <label className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
-            <Mic size={13} aria-hidden="true" /> Microphone
-            <select value={micId} onChange={(event) => setMicId(event.target.value)} className="h-9 w-full min-w-0 max-w-full truncate rounded-lg border border-slate-300 bg-white px-2 text-xs sm:h-8 sm:w-auto sm:min-w-[220px]">
+        {phase === 'idle' && microphoneSupported() && (
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600">
+            <label htmlFor="vs-mic" className="flex items-center gap-2"><Mic size={13} aria-hidden="true" /> Microphone</label>
+            <select id="vs-mic" value={micId} onChange={(event) => setMicId(event.target.value)} className="h-9 w-full min-w-0 max-w-full truncate rounded-lg border border-slate-300 bg-white px-2 text-xs sm:h-8 sm:w-auto sm:min-w-[220px]">
               <option value="">Default microphone</option>
-              {mics.filter((mic) => mic.deviceId !== 'default').map((mic, i) => <option key={mic.deviceId} value={mic.deviceId}>{mic.label || `Microphone ${i + 1}`}</option>)}
+              {micsNamed && pickable.map((mic, i) => <option key={mic.deviceId} value={mic.deviceId}>{mic.label || `Microphone ${i + 1}`}</option>)}
             </select>
-          </label>
+            {!micsNamed && (
+              <Button variant="outline" size="sm" onClick={findMics} disabled={findingMics}>
+                {findingMics ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : null} Show my microphones
+              </Button>
+            )}
+          </div>
         )}
         {/* Phones: ‹ status › on one row, the big buttons full width underneath
             (within thumb reach). Wider screens: ‹ buttons › status in one row. */}
@@ -329,6 +369,7 @@ export function ScriptReader({
                   {phase === 'paused' ? 'Paused — take a break, then Resume' : 'Recording — keep going, turn the page any time'}
                 </p>
                 <LevelMeter level={level} />
+                {activeMic && <p className="mt-1 truncate text-[11px] text-slate-500">Using: {activeMic}</p>}
               </div>
             ) : (
               <p className="text-xs text-slate-500">{idleHint}</p>

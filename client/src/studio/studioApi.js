@@ -14,9 +14,12 @@ export async function createSubmission({ label, name, specialty = '', consent = 
   })).data;
 }
 
-/** Email-only sign-in; an address with no account yet gets one on the spot. */
-export async function emailSignIn({ email, name }) {
-  return (await api.post('/studio/auth/login', { email, ...(name ? { name } : {}) }, { vcsOptionalAuth: true })).data;
+/**
+ * Email-only sign-in; an address with no account yet gets one on the spot.
+ * A super-user address answers { codeSent } instead: call again with the emailed code.
+ */
+export async function emailSignIn({ email, name, code }) {
+  return (await api.post('/studio/auth/login', { email, ...(name ? { name } : {}), ...(code ? { code } : {}) }, { vcsOptionalAuth: true })).data;
 }
 
 /** "Sign in with Google": credential is the Google ID token from Google Identity Services. */
@@ -114,6 +117,8 @@ export const recordVoiceActivity = (voiceName) => api.post(`/studio/voices/${enc
 export const sendTestEmail = () => api.post('/studio/admin/test-email', {}).then((res) => res.data);
 export const clearCleanupLog = () => api.delete('/studio/admin/cleanup-log').then((res) => res.data);
 export const deleteJob = (jobId) => api.delete(`/studio/admin/jobs/${enc(jobId)}`).then((res) => res.data);
+// The entry's time goes in the query string (CloudFront rejects a DELETE with a body).
+export const deleteFeedback = (jobId, at) => api.delete(`/studio/admin/jobs/${enc(jobId)}/feedback`, { params: { at } }).then((res) => res.data);
 export const resetPerson = (jobId, { email = false, notes = '' } = {}) => api.post(`/studio/admin/jobs/${enc(jobId)}/reset-person`, { email, notes }).then((res) => res.data);
 export const requestRecordings = (jobId, notes) => api.post(`/studio/admin/jobs/${enc(jobId)}/request-recordings`, { notes }).then((res) => res.data);
 export const addSuperuser = (email, name) => api.post('/studio/admin/superusers', { email, name }).then((res) => res.data);

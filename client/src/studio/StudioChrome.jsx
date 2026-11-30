@@ -7,6 +7,7 @@ import ntuLogo from '@/assets/ntu-logo.png';
 import campusPhoto from '@/assets/lkc-campus.jpg';
 import { useAuth } from '@/auth/useAuth';
 import { cn } from '@/lib/utils';
+import { emailTypoFix } from './emailTypos.js';
 
 export function Brand({ product, tone = 'light' }) {
   return (
@@ -14,7 +15,7 @@ export function Brand({ product, tone = 'light' }) {
       <img src={ntuLogo} alt="Nanyang Technological University" className="h-7 w-auto shrink-0 sm:h-8" />
       <span className={cn('h-7 w-px shrink-0', tone === 'dark' ? 'bg-white/30' : 'bg-slate-300')} aria-hidden="true" />
       <div className="min-w-0 leading-tight">
-        <p className={cn('whitespace-nowrap text-[11px] font-semibold uppercase', tone === 'dark' ? 'tracking-[0.1em] text-white/70' : 'tracking-[0.16em] text-slate-500')}>LKCMedicine</p>
+        <p className={cn('truncate text-[11px] font-semibold uppercase', tone === 'dark' ? 'tracking-[0.1em] text-white/70' : 'tracking-[0.12em] text-slate-500 min-[360px]:tracking-[0.16em]')}>LKCMedicine</p>
         <p className={cn('truncate text-sm font-semibold', tone === 'dark' ? 'text-white' : 'text-slate-900')}>{product}</p>
       </div>
     </div>
@@ -193,26 +194,59 @@ function GoogleSignIn({ onSignIn }) {
 }
 
 // Email-only sign-in for normal users (owner 2026-11-30): type an email and go in;
-// a new address gets an account on the spot.
+// a new address gets an account on the spot. Super-user addresses get a one-time
+// code emailed to them, typed in here as a second step.
 function EmailSignIn({ onSignIn }) {
   const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [codeFor, setCodeFor] = useState(null); // { email, minutes } once a code was sent
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const field = 'block h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20';
-  async function submit(event) {
-    event.preventDefault();
+  async function run(fields) {
     setBusy(true);
     setError('');
     try {
-      await onSignIn({ email: email.trim() });
+      const result = await onSignIn(fields);
+      if (result?.codeSent) {
+        setCodeFor({ email: result.email || fields.email, minutes: result.minutes || 10 });
+        setBusy(false);
+      }
     } catch (err) {
       setError(err?.response?.data?.error || err?.message || 'Could not sign in');
       setBusy(false);
     }
   }
+  if (codeFor) {
+    return (
+      <form onSubmit={(event) => { event.preventDefault(); run({ email: codeFor.email, code: code.trim() }); }} className="space-y-2.5">
+        <p className="text-sm text-slate-700 [overflow-wrap:anywhere]">We emailed a 6-digit code to <b>{codeFor.email}</b> (Voice Studio team account). It works for {codeFor.minutes} minutes.</p>
+        <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} aria-label="Sign-in code" placeholder="6-digit code" value={code} onChange={(event) => setCode(event.target.value)} className={cn(field, 'text-center text-lg tracking-[0.3em]')} autoFocus />
+        <button type="submit" disabled={busy} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+          {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+          Sign in
+        </button>
+        <div className="flex flex-wrap justify-between gap-2 text-xs">
+          <button type="button" disabled={busy} onClick={() => run({ email: codeFor.email })} className="font-semibold text-primary hover:underline disabled:opacity-60">Send a new code</button>
+          <button type="button" onClick={() => { setCodeFor(null); setCode(''); setError(''); }} className="text-slate-500 hover:underline">Use another email</button>
+        </div>
+        <p className="text-xs text-slate-500">Not in your inbox? Check spam. A new code can be sent after a minute.</p>
+        {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+      </form>
+    );
+  }
+  const typoFix = emailTypoFix(email);
   return (
-    <form onSubmit={submit} className="space-y-2.5">
-      <input required type="email" aria-label="Email" placeholder="Your email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className={field} />
+    <form onSubmit={(event) => { event.preventDefault(); run({ email: email.trim() }); }} className="space-y-2.5">
+      <input required type="email" aria-label="Email" aria-describedby="email-check" placeholder="Your email, e.g. name@gmail.com" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className={field} />
+      {typoFix ? (
+        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 [overflow-wrap:anywhere]">
+          Did you mean <b>{typoFix}</b>?{' '}
+          <button type="button" onClick={() => setEmail(typoFix)} className="font-semibold text-primary underline">Use this</button>
+        </p>
+      ) : (
+        <p id="email-check" className="text-xs text-slate-600">Check your email is typed correctly (e.g. <b>@gmail.com</b>): your bookings and results are sent there, and a different spelling opens a different, empty account.</p>
+      )}
       <button type="submit" disabled={busy} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
         {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
         Sign in
@@ -342,7 +376,8 @@ export function Button({ variant = 'primary', size = 'md', className, ...props }
     ghost: 'text-slate-600 hover:bg-slate-100',
   };
   // Phones: small buttons a little taller (easier to tap), large ones less wide.
-  const sizes = { sm: 'h-9 px-3 text-xs sm:h-8', md: 'h-10 px-4 text-sm', lg: 'h-12 px-4 text-sm sm:px-6 sm:text-base' };
+  // min-h, not h: a long label wraps onto a second line instead of spilling out.
+  const sizes = { sm: 'min-h-9 px-3 py-1 text-xs sm:min-h-8', md: 'min-h-10 px-4 py-1.5 text-sm', lg: 'min-h-12 px-4 py-2 text-sm sm:px-6 sm:text-base' };
   return (
     <button
       type="button"

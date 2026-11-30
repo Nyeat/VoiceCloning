@@ -4,32 +4,25 @@ Last updated: 2026-11-30
 
 ## Current State
 
-- 11-17..11-20 (details in CHANGELOG): training login redesign, GPU wait popups everywhere, coordinator overflow/8 s dwell/
-  boot-at-registration/lost-boot retry, per-GPU scale-in 30 min (fixed GPU idle-off 40; scale-in IAM granted 11-23),
-  10 min switch protection (removed 11-23), GPU_PAUSED switch, voice names, LT v42 default (v41 rollback).
-- 11-20 (64d34f7, deployed all): first-GPU hold, one GPU per account (training site), honest/live GPU status, keep-alive, naming.
-- 11-20/21 Voice Studio live (10cd835, 2d37a57): sessions->queue->QC->test slots, calendars, email sign-in, fixtures.
-- 11-21 7b8c964 DEPLOYED (dev+staging Lambdas, coordinators, training clients): training site = GPU belongs to the account that started it; own voices switch it (wait if busy), other accounts get their own GPU (no first-GPU hold, no taking a just-warmed GPU); load still scales. Test page shows saved names. Next: two-account live test.
-- 11-21 Voice Studio, ALL DEPLOYED dev+staging through 07b0494/4227e31 (see CHANGELOG 11-21): auto sign-up email login
-  (Google hidden until client ID); staged lecturer page (one booking/one submission); VoiceTestBench (own Chat + mic,
-  Read aloud progress/download, one dictionary); reminders + QC email; Gmail SMTP (needs app password:
-  scripts/set-email-password.ps1); console: stages, Run by, withdraw confirm, Reset for a new voice; fixtures only for
-  STUDIO_FIXTURE_VIEWERS; owner Gmail super user (STUDIO_PASSWORD_SUPERUSERS). GPU: slot hold 20 min/whole slot/<1 h
-  bridge, released after; super-user lockout on all GPU routes (shared/studioGpuGuard); coordinator owners
-  "reserved:studio" (hard) / "held:studio" (soft 10 min); fixed GPU demand for slots, training, 30 min after super-user
-  testing. Fixed: /voice-profile/ensure never saved new profiles. Next: live slot warm-up -> release; chat/mic check.
+- 11-17..11-21 (CHANGELOG): training login redesign, GPU wait popups, coordinator overflow/dwell/boot retry, scale-in 30 min
+  (fixed GPU idle-off 40), GPU_PAUSED, LT v42 default (v41 rollback); training site GPU belongs to the starting account (7b8c964).
+- 11-20/21 Voice Studio live (10cd835..07b0494/4227e31, CHANGELOG 11-21): sessions->queue->QC->test slots, email sign-in,
+  lecturer page, VoiceTestBench, reminders, console stages/withdraw/reset, fixtures only for STUDIO_FIXTURE_VIEWERS; GPU slot
+  holds + super-user lockout (shared/studioGpuGuard); coordinator owners reserved:studio (hard) / held:studio (soft).
 - 11-23 Voice Studio redesign + later fixes (CHANGELOG 11-23, through 93835dd): approved voice before test slot, upload for someone, open recording, edit moves slot GPU, warm-up ensures profile, past slots hidden.
   11-23 later (32f6e35, DEPLOYED dev+staging 17:25 SGT): Staff availability (override + taken/free-again emails, hand-off, undo), Upload for anyone, Delete stale uploads, 12 dummies re-seeded. Staging again has open recording.
   Dev has all; STAGING was overwritten 16:33 SGT by a teammate's unpushed tree ("To record" list) -> his work merged in 5acac14; redeploy staging next. Email needs the LKC mailbox (TODO).
 - 11-24 6d039c8 DEPLOYED dev+staging: account-based availability, one-time recording page, QC test tab, slide-text cleanup, Tools > Clean up, GPU warm-up 30 min, slot moves warm at once, line map follows real test slots, retest after feedback, email via SES (blocked: needs admin; CHANGELOG 11-24). Withdraw = person's voice (sets, test slots; recording sessions stay), no Restore (66cb319 DEPLOYED); Reset for a new voice + one run per person + re-record = withdraw (68dce37 DEPLOYED); Reset only after approved+tested, Clear log (7ba19c3 DEPLOYED); sessions = staff + emails only, Reset in Clean up, retrain email (429476c + ac981d3 DEPLOYED, CHANGELOG 11-24).
-- 11-25 ALL DEPLOYED dev+staging at d2cdb84 (Lambdas, coordinators, every client, both fixed-GPU workers): held slot
-  edits, SES sender, Part 2 terms; broken voices marked VOICE_FAILED after 2 failures (GPU shut, slot closed, lecturer +
-  admin told with root cause); studio one person one GPU + replacement GPU adoption; >= 10 min audio; feedback after the
-  slot; training never reuses stale clips (Nat _5 fix). Staging GPU had hand edits: backup /home/ubuntu/hand-edits-backup-20261125/.
-- 11-26/27 7894c30, e1c42cd DEPLOYED dev + staging: multiple test slots; feedback closes nothing (no slot end, no GPU
-  release, testing always open). Staff guide doc re-shot (28 shots). CHANGELOG 11-26/27.
+- 11-25 ALL DEPLOYED at d2cdb84: held slot edits, SES sender, broken voices -> VOICE_FAILED after 2 failures, one person one
+  GPU, >= 10 min audio, feedback after slot, no stale clips. Staging GPU hand-edit backup /home/ubuntu/hand-edits-backup-20261125/.
+- 11-26/27 7894c30, e1c42cd DEPLOYED: multiple test slots; feedback closes nothing; staff guide re-shot (CHANGELOG 11-26/27).
 - 11-30 4b7df5a + 1ddab62 (emails) DEPLOYED dev + staging: lecturers sign in by typing an email only (no password,
   no Google); super-user addresses refused (Microsoft). Staff test plan: https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8. Next: staff run it.
+  Studio mobile pass (both roles) DEPLOYED studio client dev + staging; checked 320/375/768 px (CHANGELOG 11-30).
+  11-30 7834f4a DEPLOYED dev + staging: user dropdown (new emails ok) for bookings/uploads, mic picker before recording,
+  reset people off To record (CHANGELOG 11-30).
+  11-30 later DEPLOYED Lambda + studio client dev + staging, committed: feedback delete, email-typo hint, Clean up = Reset/Withdraw
+  only, line map = real stage first, code super users list voices, no inference GPU from training, slot move keeps GPU if next slot < 60 min.
 - One tree: Dev `separate-containers-new` = Staging `codex/staging-multi-user-scaling` (same commit); runtime
   config owns the differences (Staging hides advanced settings, Dev does not autoscale, Dev has no Faculty).
 - Staging remains the sole authoring surface via Faculty. Publishing mirrors only the selected

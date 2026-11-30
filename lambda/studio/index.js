@@ -6,7 +6,7 @@
 // Who you are comes only from the verified Microsoft token; a super user is
 // someone on the stored list or in STUDIO_SUPERUSERS. Everything else is a
 // lecturer, who only ever sees their own jobs and voices.
-import { randomUUID } from 'crypto';
+import { createHash, randomInt, randomUUID } from 'crypto';
 import path from 'path';
 import { ok, err, preflight, parseJsonBody } from '../shared/cors.js';
 import { createLiveAuthGuard } from '../shared/liveAuth.js';
@@ -22,11 +22,15 @@ import {
 } from './accounts.js';
 import { createGoogleVerifier } from './googleToken.js';
 import { signStudioSession, STUDIO_SESSION_DAYS } from '../shared/studioSession.js';
-import { createMailer, emailConfigured, templates } from './mailer.js';
+import { createMailer, emailConfigured, formatSgt, templates } from './mailer.js';
 import { validatePronunciation, voiceDictionaryKey } from './pronunciation.js';
 import {
   chargeAiUse, createOpenAiCaller, generateTermList, knownTextFiles, validateScenarioRequest, validateTermsRequest, writeScenario,
 } from './specialtyTerms.js';
+
+const SIGN_IN_CODE_MINUTES = 10;
+const SIGN_IN_CODE_TRIES = 5;
+const codeHash = (email, code) => createHash('sha256').update(`studio-sign-in:${email}:${code}`).digest('hex');
 
 // Voice Studio accepts any Microsoft account, so outside addresses get x- voice names.
 const STUDIO_IDENTITY = Object.freeze({ allowExternal: true });
@@ -456,19 +460,61 @@ export function createHandler({
     if (identity?.synthetic || !identity?.email) throw wf.clientError(403, 'A signed-in account is required');
     // Email-only sessions (and older password ones) are unverified addresses (owner 2026-11-30).
     const passwordAccount = identity.passwordAccount === true;
-    const via = identity.via === 'google' ? 'google' : passwordAccount ? 'email' : 'microsoft';
+    const via = identity.via === 'google' ? 'google' : identity.via === 'email-code' || passwordAccount ? 'email' : 'microsoft';
     return { email: String(identity.email).trim().toLowerCase(), passwordAccount, via };
   }
 
+  // One-time sign-in code for super-user addresses: 6 digits, 10 minutes, 5 tries,
+  // stored only as a hash in the accounts document (never the console state).
+  async function superuserCodeLogin(email, name, code) {
+    const now = clock();
+    const typed = String(code || '').replace(/\D/gu, '');
+    if (!typed) {
+      let fresh = '';
+      await updateState(service.accountStore, (accounts) => {
+        const current = accounts.codes[email];
+        // A code sent under a minute ago still stands: do not flood the inbox.
+        if (current && now - Date.parse(current.sentAt) < 60_000) return { skipWrite: true };
+        fresh = String(randomInt(0, 1_000_000)).padStart(6, '0');
+        accounts.codes[email] = { hash: codeHash(email, fresh), sentAt: new Date(now).toISOString(), expiresAt: new Date(now + SIGN_IN_CODE_MINUTES * 60_000).toISOString(), tries: 0 };
+        return null;
+      });
+      if (fresh) {
+        const result = await service.mailer.send(email, templates.signInCode({ code: fresh, minutes: SIGN_IN_CODE_MINUTES }));
+        if (result.status !== 'sent') throw wf.clientError(503, 'We could not email your sign-in code. Please try again, or sign in with Microsoft.');
+      }
+      return { codeSent: true, email, minutes: SIGN_IN_CODE_MINUTES };
+    }
+    let outcome = 'none';
+    await updateState(service.accountStore, (accounts) => {
+      const current = accounts.codes[email];
+      if (!current || Date.parse(current.expiresAt) <= now || current.tries >= SIGN_IN_CODE_TRIES) {
+        outcome = 'expired';
+        if (current) delete accounts.codes[email];
+        return current ? null : { skipWrite: true };
+      }
+      if (codeHash(email, typed) === current.hash) {
+        outcome = 'ok';
+        delete accounts.codes[email];
+      } else {
+        outcome = 'wrong';
+        current.tries += 1;
+      }
+      return null;
+    });
+    if (outcome === 'expired') throw wf.clientError(400, 'That code has expired. Press "Send a new code".');
+    if (outcome !== 'ok') throw wf.clientError(400, 'That code is not right. Check the email and try again.');
+    return session({ email, name, via: 'email-code' });
+  }
+
   // Email-only sign-in (owner 2026-11-30): type an email and go in; a new address
-  // gets an account on the spot. Nothing is verified, so super-user addresses
-  // cannot sign in this way (Microsoft only), and these sessions are never super users.
+  // gets an account on the spot. Nothing is verified, so these sessions are never
+  // super users. A super-user address instead gets a one-time code emailed to it
+  // (owner 2026-11-30: Gmail super users had no way in); entering it signs them in verified.
   async function emailLogin(body) {
     const { email, name } = validateEmailSignIn(body, env);
     const { state } = await store.read();
-    if (wf.isSuperuser(state, email, env)) {
-      throw wf.clientError(409, 'This address is a Voice Studio team account. Please sign in with Microsoft.');
-    }
+    if (wf.isSuperuser(state, email, env)) return superuserCodeLogin(email, name, body.code);
     let account = null;
     let created = false;
     await updateState(service.accountStore, (accounts) => {
@@ -610,6 +656,24 @@ export function createHandler({
     } catch {
       worker = null;
     }
+    // Everyone a super user can book or upload for (not super users): signed-up
+    // accounts plus anyone who already has a voice or a booking.
+    let signedUp = [];
+    try {
+      signedUp = (await service.accountStore.read()).state?.accounts || [];
+    } catch {
+      signedUp = [];
+    }
+    const users = new Map();
+    const addUser = (email, name, isAccount = false) => {
+      const key = String(email || '').trim().toLowerCase();
+      if (!key || wf.isSuperuser(fullState, key, env)) return;
+      const current = users.get(key);
+      users.set(key, { email: key, name: current?.name || String(name || '').trim(), signedUp: Boolean(current?.signedUp || isAccount) });
+    };
+    signedUp.forEach((account) => addUser(account.email, account.name, true));
+    state.jobs.forEach((job) => addUser(job.ownerEmail, job.ownerName));
+    state.slots.forEach((slot) => addUser(slot.assigneeEmail, slot.assigneeName));
     const estimates = new Map(wf.estimateQueue(state, { now, gpuRunning: Boolean(worker), env }).map((entry) => [entry.jobId, entry]));
     return {
       jobs: state.jobs
@@ -630,6 +694,7 @@ export function createHandler({
         name: job.ownerName,
         approvedVoices: state.jobs.filter((other) => other.ownerEmail === job.ownerEmail && ['approved', 'scheduled'].includes(other.status)).map((other) => other.approvedExpName),
       }])).values()],
+      users: [...users.values()].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)),
       // Test slots holding a GPU now (one per person).
       currentSlots: wf.gpuHolds(state, now).map((hold) => ({ ...hold.slot, phase: hold.phase })),
       // Voices that could not be loaded on a GPU (any site), newest first, with why.
@@ -1146,6 +1211,19 @@ export function createHandler({
             const from = wf.findJob(state, parts[2])?.status || '';
             const { job, slotsRemoved } = wf.deleteJob(state, parts[2], now);
             wf.logCleanup(state, { actor: email, action: 'deleted', job, from, note: slotsRemoved ? `${slotsRemoved} test slot${slotsRemoved === 1 ? '' : 's'} removed` : '', now });
+            return null;
+          });
+          return ok(await adminView((await store.read()).state, email), {}, event);
+        }
+
+        // Remove one feedback entry; the time comes in the query string (CloudFront rejects a DELETE body).
+        if (route === 'DELETE admin/jobs/:id/feedback') {
+          const at = String(event.queryStringParameters?.at || body.at || '');
+          await updateState(store, (state) => {
+            const job = wf.findJob(state, parts[2]);
+            if (!job) throw wf.clientError(404, 'Job not found');
+            const removed = wf.deleteFeedback(job, at);
+            wf.logCleanup(state, { actor: email, action: 'feedback-deleted', job, note: `${removed.rating}/5, sent ${formatSgt(removed.at)}`, now });
             return null;
           });
           return ok(await adminView((await store.read()).state, email), {}, event);

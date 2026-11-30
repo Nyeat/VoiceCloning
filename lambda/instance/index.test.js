@@ -688,6 +688,44 @@ test('schedule stop scales the inference ASG to zero', async () => {
   }
 });
 
+test('idle check never starts an inference GPU while the fixed GPU runs (training alone)', async () => {
+  const asgCalls = [];
+  globalThis.__voiceCloningEc2Client = {
+    async send() {
+      return { Reservations: [{ Instances: [{ State: { Name: 'running' } }] }] };
+    },
+  };
+  globalThis.__voiceCloningAutoScalingClient = {
+    async send(command) {
+      asgCalls.push({ name: command.constructor.name, input: command.input });
+      return { AutoScalingGroups: [{ MinSize: 0, DesiredCapacity: 0 }] };
+    },
+  };
+
+  const { handler } = await import(`./index.js?asgRunning=${Date.now()}`);
+  try {
+    await withEnv({
+      GPU_INSTANCE_ID: 'i-running',
+      GPU_WORKER_URL: 'http://localhost:3001',
+      GPU_SCHEDULE_ENABLED: 'true',
+      GPU_SCHEDULE_START_HOUR: '0',
+      GPU_SCHEDULE_END_HOUR: '24',
+      GPU_INFERENCE_ASG_NAME: 'vcs-staging-gpu-inference',
+    }, async () => {
+      const response = await handler({
+        requestContext: { http: { method: 'POST' } },
+        rawPath: '/api/instance/idle-check',
+      });
+      assert.equal(response.statusCode, 200);
+      assert.equal(asgCalls.some((call) => call.name === 'UpdateAutoScalingGroupCommand'), false);
+      assert.equal(JSON.parse(response.body).inferenceFleet.reason, 'demand-only');
+    });
+  } finally {
+    delete globalThis.__voiceCloningEc2Client;
+    delete globalThis.__voiceCloningAutoScalingClient;
+  }
+});
+
 test('terminated fixed GPU keeps the inference ASG at zero', async () => {
   const asgCalls = [];
   globalThis.__voiceCloningEc2Client = {

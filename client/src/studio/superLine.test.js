@@ -88,7 +88,7 @@ test('buildLine counts alerts, labels badges and picks quality check as next', (
   assert.equal(line.stops.train.badge, '1');
   assert.equal(line.next.key, 'qc');
   assert.deepEqual(line.next.names, ['R']);
-  assert.equal(line.riders.some((rider) => rider.email === 'c@x.com'), false);
+  assert.equal(line.riders.find((rider) => rider.email === 'c@x.com'), undefined, 'a withdrawn run with nothing booked is off the line');
   assert.equal(line.riders[0].alert, true);
 });
 
@@ -99,9 +99,30 @@ test('stopForPath maps console routes to stops', () => {
   assert.equal(stopForPath('/'), '');
 });
 
-test('a person reset after a finished run is back at recording, without an alert', () => {
+test('a person reset after a finished run is off the line until booked again', () => {
   const job = { id: 'j', ownerEmail: 'a@x', status: 'approved', createdAt: '2026-11-20T00:00:00Z', recordingReopened: true, feedback: [] };
   const position = positionOf({ jobs: [job], recordingSlots: [], testSlots: [], now: Date.parse('2026-11-24T00:00:00Z') });
-  assert.equal(position.stop, 'record');
-  assert.equal(position.alert, false);
+  assert.equal(position, null);
+  const session = { kind: 'recording', status: 'published', start: '2026-11-25T01:00:00Z', end: '2026-11-25T02:00:00Z' };
+  assert.equal(positionOf({ jobs: [job], recordingSlots: [session], testSlots: [], now: Date.parse('2026-11-24T00:00:00Z') }).stop, 'book');
+});
+
+test('the real stage beats a later booking: QC stays QC', () => {
+  const job = { id: 'j', ownerEmail: 'a@x', status: 'review', attempt: 1, createdAt: '2026-11-30T04:00:00Z', feedback: [] };
+  const session = { kind: 'recording', status: 'published', start: '2026-11-30T05:00:00Z', end: '2026-11-30T06:00:00Z' };
+  const position = positionOf({ jobs: [job], recordingSlots: [session], testSlots: [], now: Date.parse('2026-11-30T05:30:00Z') });
+  assert.equal(position.stop, 'qc');
+});
+
+test('recorded -> withdrawn -> to record -> booked again -> recorded again', () => {
+  const at = (hour) => `2026-11-30T${String(hour).padStart(2, '0')}:00:00Z`;
+  const first = { kind: 'recording', status: 'published', start: at(1), end: at(2) };
+  const withdrawn = { id: 'j1', ownerEmail: 'a@x', status: 'cancelled', createdAt: at(3), feedback: [] };
+  const now = Date.parse(at(4));
+  const where = (jobs, sessions) => positionOf({ jobs, recordingSlots: sessions, testSlots: [], now });
+  assert.equal(where([withdrawn], [first]), null, 'the old session was used up: off the line');
+  const second = { kind: 'recording', status: 'published', start: at(5), end: at(6) };
+  assert.deepEqual([where([withdrawn], [first, second]).stop, where([withdrawn], [first, second]).note], ['book', 'Session']);
+  const again = { id: 'j2', ownerEmail: 'a@x', status: 'queued', attempt: 1, createdAt: at(7), feedback: [] };
+  assert.equal(positionOf({ jobs: [withdrawn, again], recordingSlots: [first, second], testSlots: [], now: Date.parse(at(8)) }).stop, 'train');
 });

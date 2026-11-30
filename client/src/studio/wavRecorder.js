@@ -87,6 +87,23 @@ export async function openMicrophone(deviceId = '') {
   }
 }
 
+/**
+ * Browsers hide the microphone list (no ids, no names) until the page has been
+ * allowed to use the microphone. Ask once, close it straight away, so the
+ * picker can show every microphone before the first recording.
+ */
+export async function unlockMicrophoneList() {
+  if (!navigator.mediaDevices?.getUserMedia) return false;
+  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  stream.getTracks().forEach((track) => track.stop());
+  return true;
+}
+
+/** True when the list has names, i.e. the microphone was already allowed. */
+export function microphonesNamed(mics) {
+  return mics.some((mic) => mic.label);
+}
+
 /** Microphones the browser can see (labels only once permission was given). */
 export async function listMicrophones() {
   if (!navigator.mediaDevices?.enumerateDevices) return [];
@@ -328,6 +345,11 @@ export function createContinuousRecorder({ onLevel, deviceId = '', onDeviceLost 
     resume() { paused = false; },
     isPaused() { return paused; },
     seconds() { return samples / TARGET_SAMPLE_RATE; },
+    /** The microphone actually in use: { id, label } (empty before start). */
+    device() {
+      const track = stream?.getAudioTracks()[0];
+      return { id: track?.getSettings?.().deviceId || '', label: track?.label || '' };
+    },
     async finish(fileName = 'reading.wav') {
       if (!context) throw new Error('Not recording');
       teardown();

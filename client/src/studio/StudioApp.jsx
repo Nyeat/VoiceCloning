@@ -28,7 +28,7 @@ import {
   addDays, dayHours, formatDay, formatLength, formatMinutes, monthOf, sgtDayKey, sgtIso, sgtMinutes,
 } from './slotCalendar.js';
 import {
-  addSlot, addSuperuser, cancelJob, sendTestEmail, deleteSlot, discardSlotChanges, editSlot, errorText, formatRange, formatSgt, getMe, getOverview,
+  addSlot, addSuperuser, cancelJob, sendTestEmail, deleteFeedback, deleteSlot, discardSlotChanges, editSlot, errorText, formatRange, formatSgt, getMe, getOverview,
   googleSignIn, emailSignIn, publishSlots, relativeFromNow, removeSuperuser, renameSuperuser, resetPerson, retryJob, reviewJob,
   sendFeedback,
 } from './studioApi.js';
@@ -45,6 +45,7 @@ import { StaffAvailability } from './StaffAvailability.jsx';
 import { CleanUp } from './CleanUp.jsx';
 import { MobileLine, StageHeader, SuperSidebar } from './SuperLineChrome.jsx';
 import { LineMap } from './LineMap.jsx';
+import { UserPicker } from './UserPicker.jsx';
 import { PersonTrip, QualityList, RecordingStage, TestingNow, TrainingStage, VoiceFailures } from './LineStages.jsx';
 
 function who(job) {
@@ -266,7 +267,10 @@ function JobDetail({ overview, onAction, line }) {
               <ul className="mt-2 space-y-2">
                 {job.feedback.map((entry) => (
                   <li key={entry.at} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
-                    <p className="mb-1 text-xs text-slate-500">{formatSgt(entry.at)}</p>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <p className="text-xs text-slate-500">{formatSgt(entry.at)}</p>
+                      <DeleteFeedback job={job} entry={entry} onAction={onAction} />
+                    </div>
                     <FeedbackEntry entry={entry} overview={overview} />
                   </li>
                 ))}
@@ -334,35 +338,28 @@ function slotTone(slot, now) {
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
-const fieldClass = 'mt-1 block h-10 w-full rounded-lg border border-slate-300 px-3 text-sm';
-
 // Recording session: optionally the lecturer it is booked for. Left blank, the
 // session stays free (green); filled in, it is booked for them (red).
-function RecordingPersonFields({ draft, setDraft }) {
+function RecordingPersonFields({ draft, setDraft, users }) {
   const email = String(draft.person || '').trim();
-  const badEmail = Boolean(email) && !EMAIL_SHAPE.test(email);
-  const booked = Boolean(email) && !badEmail;
+  const booked = Boolean(email) && EMAIL_SHAPE.test(email);
   return (
     <div className="space-y-2">
-      <label className="block text-xs font-medium text-slate-600">Their email (optional)
-        <input
-          value={draft.person || ''}
-          onChange={(event) => setDraft({ ...draft, person: event.target.value })}
-          type="email"
-          placeholder="name@gmail.com"
-          aria-invalid={badEmail}
-          className={cn(fieldClass, badEmail && 'border-rose-400')}
-        />
-      </label>
-      {badEmail && <p className="text-[11px] font-medium text-rose-700">That email does not look right.</p>}
-      <label className="block text-xs font-medium text-slate-600">Their name (optional)
-        <input value={draft.name || ''} onChange={(event) => setDraft({ ...draft, name: event.target.value })} maxLength={80} placeholder="e.g. Dr Lim" className={fieldClass} />
-      </label>
+      <p className="text-xs font-medium text-slate-600">Who is it for? (please include)</p>
+      <UserPicker
+        users={users}
+        email={draft.person || ''}
+        name={draft.name || ''}
+        onChange={({ email: nextEmail, name }) => setDraft({ ...draft, person: nextEmail, name })}
+        inputClass="h-10"
+        emptyLabel="Nobody yet (free session)"
+        idPrefix="booking"
+      />
       <p className={cn('flex items-start gap-2 rounded-lg px-2.5 py-2 text-[11px] leading-snug', booked ? 'bg-rose-50 text-rose-900' : 'bg-emerald-50 text-emerald-900')}>
         <span aria-hidden="true" className={cn('mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full', booked ? 'bg-rose-500' : 'bg-emerald-500')} />
         {booked
           ? 'Booked for this lecturer. Publishing emails them, with reminders the day before and on the day.'
-          : 'Free session: nobody is booked yet, so nobody is emailed. Fill in an email to book it.'}
+          : 'Free session: nobody is booked yet, so nobody is emailed. Choose a person to book it.'}
       </p>
     </div>
   );
@@ -489,7 +486,7 @@ function AvailabilityFields({ draft, setDraft, availability, me, onPickAnother }
   );
 }
 
-function SlotComposer({ kind, draft, setDraft, people, staffSuggestions, onSave, onDelete, onDiscard, onCancel, availability, me, onPickAnother }) {
+function SlotComposer({ kind, draft, setDraft, people, users = [], staffSuggestions, onSave, onDelete, onDiscard, onCancel, availability, me, onPickAnother }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const typedEmail = String(draft.person || '').trim();
   const taken = kind === 'recording' && Boolean(availability?.overriddenBy);
@@ -527,7 +524,7 @@ function SlotComposer({ kind, draft, setDraft, people, staffSuggestions, onSave,
           ))}
         </div>
       </div>
-      {kind === 'recording' && !taken && <RecordingPersonFields draft={draft} setDraft={setDraft} />}
+      {kind === 'recording' && !taken && <RecordingPersonFields draft={draft} setDraft={setDraft} users={users} />}
       {kind === 'test' && <TestPeopleField draft={draft} setDraft={setDraft} people={people} />}
       {kind === 'recording' && availability && <AvailabilityFields draft={draft} setDraft={setDraft} availability={availability} me={me} onPickAnother={onPickAnother} />}
       {kind === 'recording' && (
@@ -809,6 +806,7 @@ function Schedule({ overview, onAction, kind = 'test' }) {
               kind={kind}
               draft={draft}
               setDraft={setDraft}
+              users={overview.users || []}
               people={people}
               staffSuggestions={staffSuggestions}
               onSave={save}
@@ -871,7 +869,7 @@ function Schedule({ overview, onAction, kind = 'test' }) {
                         {formatSgt(slot.start)} – {formatSgt(slot.end, { withDate: false })}
                         {slot.live && <span className="block text-[11px] font-normal text-slate-500">published: {formatSgt(slot.live.start)} – {formatSgt(slot.live.end, { withDate: false })}</span>}
                       </span>
-                      <span className="min-w-0 flex-1 truncate text-slate-700" title={slot.assigneeEmail || undefined}>
+                      <span className="min-w-0 flex-1 text-slate-700 [overflow-wrap:anywhere] sm:truncate" title={slot.assigneeEmail || undefined}>
                         {slot.assigneeEmail ? <>{slot.assigneeName || slot.assigneeEmail} <span className="text-xs text-slate-500">{slot.assigneeName ? slot.assigneeEmail : ''}</span></> : slot.overriddenBy ? <span className="font-medium text-slate-500">Overridden · taken by {(slot.overriddenBy.hostNames || []).join(', ') || 'a booking'}</span> : <span className="font-medium text-emerald-700">{slot.assigneeName ? `${slot.assigneeName} · ` : ''}{copy.open}</span>}
                         {slotHosts(slot).length > 0 && <span className="ml-2 inline-flex flex-wrap gap-1 align-middle">{slotHosts(slot).map((name) => <StaffChip key={name} name={name} size="sm" />)}</span>}
                       </span>
@@ -928,8 +926,7 @@ function Stars({ value }) {
   );
 }
 
-function FeedbackList({ overview }) {
-  const navigate = useNavigate();
+function FeedbackList({ overview, onAction }) {
   const items = overview.jobs.filter((job) => job.status !== 'cancelled').flatMap((job) => job.feedback.map((entry) => ({ ...entry, job }))).sort((a, b) => b.at.localeCompare(a.at));
   return (
     <Card>
@@ -938,12 +935,12 @@ function FeedbackList({ overview }) {
         <ul className="divide-y divide-slate-100">
           {items.map((item) => (
             <li key={`${item.job.id}-${item.at}`} className="px-5 py-3">
-              <div className="mb-1 flex items-start gap-2">
-                <div className="min-w-0 flex-1">
+              <div className="mb-1 flex items-start justify-between gap-2">
+                <div className="min-w-0">
                   <span className="font-medium text-slate-800 [overflow-wrap:anywhere]">{who(item.job)}</span>{' '}
                   <span className="text-xs text-slate-500 [overflow-wrap:anywhere]">{item.job.label} · {formatSgt(item.at)}</span>
                 </div>
-                <button type="button" onClick={() => navigate(`/review/${item.job.id}`)} className="shrink-0 rounded-lg px-2 py-1 text-xs font-medium text-primary hover:underline">Open</button>
+                <DeleteFeedback job={item.job} entry={item} onAction={onAction} />
               </div>
               <FeedbackEntry entry={item} overview={overview} />
             </li>
@@ -1112,7 +1109,7 @@ function SuperuserConsole() {
       <SuperSidebar line={line} email={auth.user?.email} onSignOut={() => auth.signOut()} />
       <div className="min-w-0 flex-1">
         <div className="sticky top-0 z-30 lg:hidden">
-          <Header product="Voice Studio · Super user" />
+          <Header product="Voice Studio" badge={<span className="hidden shrink-0 items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-[0.1em] text-amber-800 ring-1 ring-amber-200 min-[400px]:inline-flex"><ShieldCheck size={11} aria-hidden="true" /> Super user</span>} />
           <MobileLine line={line} />
         </div>
         <main className="mx-auto max-w-[1680px] space-y-4 px-4 py-4 sm:px-6 sm:py-6 xl:px-8">
@@ -1151,7 +1148,7 @@ function SuperuserConsole() {
                 element={(
                   <Stage stopKey="test">
                     <TestingNow overview={data} />
-                    <FeedbackList overview={data} />
+                    <FeedbackList overview={data} onAction={onAction} />
                   </Stage>
                 )}
               />
@@ -1246,11 +1243,25 @@ function FeedbackForm({ job, onSent }) {
         <label className="block text-xs font-semibold text-slate-700">Anything else? <span className="font-normal text-slate-500">(optional)</span>
           <textarea value={comment} onChange={(event) => setComment(event.target.value)} rows={3} maxLength={2000} placeholder="What you liked, what felt wrong, where it happened…" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
         </label>
-        <Button type="submit" variant="dark" className="w-full sm:w-auto" disabled={!rating || state === 'saving' || state === 'saved'}>{rating ? 'Send feedback and finish testing' : 'Pick a star rating to send'}</Button>
+        <Button type="submit" variant="dark" className="w-full sm:w-auto" disabled={!rating || state === 'saving' || state === 'saved'}>{rating ? 'Send feedback' : 'Pick a star rating to send'}</Button>
         {state === 'saved' && <p className="text-sm text-emerald-700">Thank you — sent.</p>}
         {state && !['saving', 'saved'].includes(state) && <p className="text-sm text-rose-600">{state}</p>}
       </form>
     </Card>
+  );
+}
+
+// Staff remove one feedback entry (test or mistaken sends): bin, then Confirm delete.
+function DeleteFeedback({ job, entry, onAction }) {
+  const [confirm, setConfirm] = useState(false);
+  if (!confirm) {
+    return <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} aria-label="Delete this feedback"><Trash2 size={14} /></Button>;
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <Button size="sm" variant="danger" onClick={() => onAction(() => deleteFeedback(job.id, entry.at)).then(() => setConfirm(false))}>Confirm delete</Button>
+      <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
+    </span>
   );
 }
 
@@ -1558,9 +1569,13 @@ function StudioSignIn() {
     saveStudioSession(await googleSignIn(credential));
     await auth.refreshAuthState();
   }
+  // Super-user addresses get { codeSent } first; EmailSignIn then asks for the code.
   async function onEmailSignIn(fields) {
-    saveStudioSession(await emailSignIn(fields));
+    const result = await emailSignIn(fields);
+    if (result?.codeSent) return result;
+    saveStudioSession(result);
     await auth.refreshAuthState();
+    return null;
   }
   return (
     <SignInScreen

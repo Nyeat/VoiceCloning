@@ -258,6 +258,15 @@ export const templates = {
       ], record ? { label: 'Record again', url: record } : null),
     };
   },
+  signInCode({ code, minutes }) {
+    return {
+      subject: `Your Voice Studio sign-in code: ${code}`,
+      ...layout('Your Voice Studio sign-in code', [
+        `Enter this code on the sign-in page: ${code}`,
+        `It works once, for ${minutes} minutes. If you did not try to sign in, ignore this email.`,
+      ], null),
+    };
+  },
   superuserAdded({ email, actor, env }) {
     const { studio } = studioLinks(env);
     return {

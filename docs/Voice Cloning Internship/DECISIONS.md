@@ -424,3 +424,8 @@ These live in runtime configuration and will not appear in any branch diff:
 - 2026-11-30 (owner): Voice Studio lecturers sign in by typing an email only (no password, no Google for now).
   Addresses are not verified: anyone typing a lecturer's address opens their page. Accepted for testing; super-user
   addresses are refused and must use Microsoft. Supersedes the 2026-11-23 "Google only" sign-in.
+- 2026-11-30 (owner): super-user addresses that type their email get a one-time 6-digit code emailed to them
+  (10 min, 5 tries, hashed in studio/accounts.json); the code session is verified (`via: email-code`) and can be a
+  super user. Gmail super users had no way in (Microsoft only). Lecturers stay email-only.
+- 2026-11-30 Training never starts an inference GPU: the idle check only shuts the inference fleet with the fixed GPU,
+  never raises it. Inference GPUs come from demand (coordinator): super users share one QC GPU, each lecturer gets their own.

@@ -338,6 +338,11 @@ export function createHandler({
   internalAuthHeaderName = process.env.VOICE_PROFILE_INTERNAL_AUTH_HEADER_NAME || '',
   internalAuthHeaderValue = process.env.VOICE_PROFILE_INTERNAL_AUTH_HEADER_VALUE || '',
   authGuard = createLiveAuthGuard(),
+  // Voice Studio's voice list: a same-origin GET carries no Origin header, so the
+  // studio is told apart by ?scope=studio instead. Without this an email or
+  // one-time-code studio session (not Microsoft) got "Sign in to see your voices".
+  // The scope only ever narrows the list to what Studio allows that person.
+  studioAuthGuard = createLiveAuthGuard({ forceStudio: true }),
   resolveCapacityBody = createVoiceProfileResolver(),
   prepareModelCapacity = prepareCoordinatedModel,
   peekModelCapacity = peekCoordinatedModel,
@@ -375,15 +380,16 @@ export function createHandler({
       // identity — so ?scope=all is inert without the admin role.
       if (method === 'GET' && MY_PROFILES_PATH.test(routePath)) {
         if (!authGuard) return err(503, 'Voice profile authentication is not configured', event);
+        const requestedScope = String(event?.queryStringParameters?.scope || '').trim().toLowerCase();
+        const guard = (requestedScope === 'studio' && studioAuthGuard) || authGuard;
         let identity;
         try {
-          identity = await authGuard.authorize(event);
+          identity = await guard.authorize(event);
         } catch {
           return err(401, 'Sign in to see your voices', event);
         }
 
         const isAdmin = isAdminIdentity(identity);
-        const requestedScope = String(event?.queryStringParameters?.scope || '').trim().toLowerCase();
         const wantsAll = requestedScope === 'all';
         // Voice Studio: exactly the voices this person may use right now — a
         // super user's review list, or a lecturer's approved voice during their

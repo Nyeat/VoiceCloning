@@ -273,11 +273,38 @@ test('email-only sign-in: a new address gets an account on the spot, no password
   assert.equal((await h.call('', 'POST', 'auth/register', { email: 'e@gmail.com', password: 'longenough' })).status, 401, 'no register route');
 });
 
-test('a super user address cannot sign in by email alone', async () => {
+test('a super user address signs in with an emailed one-time code, never by email alone', async () => {
   const h = harness({ realAuth: true });
   const { updateState } = await import('./store.js');
   await updateState(h.store, (state) => { state.superusers.push({ email: 'boss@gmail.com', name: 'Boss' }); return null; });
-  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com' })).status, 409);
+  const asked = await h.call('', 'POST', 'auth/login', { email: 'Boss@gmail.com' });
+  assert.equal(asked.status, 200, JSON.stringify(asked.body));
+  assert.equal(asked.body.codeSent, true);
+  assert.equal(asked.body.token, undefined, 'no session before the code');
+  const mail = h.sent.filter((m) => m.to.includes('boss@gmail.com') && /sign-in code/u.test(m.subject));
+  assert.equal(mail.length, 1);
+  const code = mail[0].subject.match(/(\d{6})$/u)[1];
+  await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com' });
+  assert.equal(h.sent.filter((m) => /sign-in code/u.test(m.subject)).length, 1, 'no second email within a minute');
+  const wrong = code === '000000' ? '111111' : '000000';
+  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com', code: wrong })).status, 400);
+  const ok = await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com', code });
+  assert.equal(ok.status, 200, JSON.stringify(ok.body));
+  const headers = { 'x-vcs-entra-token': ok.body.token };
+  assert.equal((await h.call('', 'GET', 'me', undefined, headers)).body.role, 'superuser');
+  assert.equal((await h.call('', 'GET', 'admin/overview', undefined, headers)).status, 200);
+  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com', code })).status, 400, 'a code works once');
+});
+
+test('a super user code stops working after five wrong tries', async () => {
+  const h = harness({ realAuth: true });
+  const { updateState } = await import('./store.js');
+  await updateState(h.store, (state) => { state.superusers.push({ email: 'boss@gmail.com', name: 'Boss' }); return null; });
+  await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com' });
+  const code = h.sent.find((m) => /sign-in code/u.test(m.subject)).subject.match(/(\d{6})$/u)[1];
+  const wrong = code === '000000' ? '111111' : '000000';
+  for (let i = 0; i < 5; i += 1) await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com', code: wrong });
+  assert.equal((await h.call('', 'POST', 'auth/login', { email: 'boss@gmail.com', code })).status, 400, 'locked after 5 tries');
 });
 
 test('a password identity is never a super user, even with a super user address', async () => {
