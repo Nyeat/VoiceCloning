@@ -158,13 +158,18 @@ function createAutoScalingClient() {
     || new AutoScalingClient({ region: instanceRegion() });
 }
 
-async function syncInferenceFleet(fixedState) {
+// raise=false (the scheduled idle check): never starts an inference GPU, only
+// shuts the fleet when the fixed GPU is off. Owner 2026-11-30: training keeping
+// the fixed GPU on must not start an inference GPU; those start on real demand
+// (coordinator: staff QC tester, a lecturer's slot, the live sites).
+async function syncInferenceFleet(fixedState, { raise = true } = {}) {
   const groupName = inferenceAutoScalingGroupName();
   if (!groupName || !fixedState) {
     return { configured: false, changed: false };
   }
 
   const enabled = !['stopped', 'stopping', 'shutting-down', 'terminated'].includes(fixedState);
+  if (enabled && !raise) return { configured: true, groupName, enabled, changed: false, reason: 'demand-only' };
   const client = createAutoScalingClient();
   const response = await client.send(new DescribeAutoScalingGroupsCommand({
     AutoScalingGroupNames: [groupName],
@@ -686,7 +691,7 @@ export const handler = async (event) => {
       if (!inferenceAutoScalingGroupName()) return ok(result);
       return ok({
         ...result,
-        inferenceFleet: await syncInferenceFleet(result.state),
+        inferenceFleet: await syncInferenceFleet(result.state, { raise: false }),
       });
     }
 

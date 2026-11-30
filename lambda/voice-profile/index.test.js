@@ -792,6 +792,19 @@ test('an unauthenticated caller is refused before any storage is read', async ()
   assert.equal(listed, false);
 });
 
+test('scope=studio signs in with the studio guard (an email-code session has no Origin on a GET)', async () => {
+  const handler = createHandler({
+    authGuard: { authorize: async () => { throw new Error('not a Microsoft token'); } },
+    studioAuthGuard: { authorize: async () => ({ email: 'tester@gmail.com', oid: 'studio-tester', studio: true }) },
+    studioScope: async () => ({ superuser: true, allVoices: true, voiceNames: [], labels: {} }),
+    listVoiceNames: async () => [],
+    listProfileObjects: async () => [],
+    readObject: async () => null,
+  });
+  assert.equal((await handler(mineEvent({ scope: 'studio' }))).statusCode, 200);
+  assert.equal((await handler(mineEvent())).statusCode, 401, 'other scopes keep the normal guard');
+});
+
 // --- POST /api/voice-profile/ensure ----------------------------------------
 
 const SELECTION = {

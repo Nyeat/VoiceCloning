@@ -28,7 +28,7 @@ import {
   addDays, dayHours, formatDay, formatLength, formatMinutes, monthOf, sgtDayKey, sgtIso, sgtMinutes,
 } from './slotCalendar.js';
 import {
-  addSlot, addSuperuser, cancelJob, sendTestEmail, deleteSlot, discardSlotChanges, editSlot, errorText, formatRange, formatSgt, getMe, getOverview,
+  addSlot, addSuperuser, cancelJob, sendTestEmail, deleteFeedback, deleteSlot, discardSlotChanges, editSlot, errorText, formatRange, formatSgt, getMe, getOverview,
   googleSignIn, emailSignIn, publishSlots, relativeFromNow, removeSuperuser, renameSuperuser, resetPerson, retryJob, reviewJob,
   sendFeedback,
 } from './studioApi.js';
@@ -266,7 +266,10 @@ function JobDetail({ overview, onAction, line }) {
               <ul className="mt-2 space-y-2">
                 {job.feedback.map((entry) => (
                   <li key={entry.at} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
-                    <p className="mb-1 text-xs text-slate-500">{formatSgt(entry.at)}</p>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <p className="text-xs text-slate-500">{formatSgt(entry.at)}</p>
+                      <DeleteFeedback job={job} entry={entry} onAction={onAction} />
+                    </div>
                     <FeedbackEntry entry={entry} overview={overview} />
                   </li>
                 ))}
@@ -928,7 +931,7 @@ function Stars({ value }) {
   );
 }
 
-function FeedbackList({ overview }) {
+function FeedbackList({ overview, onAction }) {
   const items = overview.jobs.filter((job) => job.status !== 'cancelled').flatMap((job) => job.feedback.map((entry) => ({ ...entry, job }))).sort((a, b) => b.at.localeCompare(a.at));
   return (
     <Card>
@@ -937,9 +940,12 @@ function FeedbackList({ overview }) {
         <ul className="divide-y divide-slate-100">
           {items.map((item) => (
             <li key={`${item.job.id}-${item.at}`} className="px-5 py-3">
-              <div className="mb-1 min-w-0">
-                <span className="font-medium text-slate-800 [overflow-wrap:anywhere]">{who(item.job)}</span>{' '}
-                <span className="text-xs text-slate-500 [overflow-wrap:anywhere]">{item.job.label} · {formatSgt(item.at)}</span>
+              <div className="mb-1 flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <span className="font-medium text-slate-800 [overflow-wrap:anywhere]">{who(item.job)}</span>{' '}
+                  <span className="text-xs text-slate-500 [overflow-wrap:anywhere]">{item.job.label} · {formatSgt(item.at)}</span>
+                </div>
+                <DeleteFeedback job={item.job} entry={item} onAction={onAction} />
               </div>
               <FeedbackEntry entry={item} overview={overview} />
             </li>
@@ -1147,7 +1153,7 @@ function SuperuserConsole() {
                 element={(
                   <Stage stopKey="test">
                     <TestingNow overview={data} />
-                    <FeedbackList overview={data} />
+                    <FeedbackList overview={data} onAction={onAction} />
                   </Stage>
                 )}
               />
@@ -1242,11 +1248,25 @@ function FeedbackForm({ job, onSent }) {
         <label className="block text-xs font-semibold text-slate-700">Anything else? <span className="font-normal text-slate-500">(optional)</span>
           <textarea value={comment} onChange={(event) => setComment(event.target.value)} rows={3} maxLength={2000} placeholder="What you liked, what felt wrong, where it happened…" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-normal" />
         </label>
-        <Button type="submit" variant="dark" className="w-full sm:w-auto" disabled={!rating || state === 'saving' || state === 'saved'}>{rating ? 'Send feedback and finish testing' : 'Pick a star rating to send'}</Button>
+        <Button type="submit" variant="dark" className="w-full sm:w-auto" disabled={!rating || state === 'saving' || state === 'saved'}>{rating ? 'Send feedback' : 'Pick a star rating to send'}</Button>
         {state === 'saved' && <p className="text-sm text-emerald-700">Thank you — sent.</p>}
         {state && !['saving', 'saved'].includes(state) && <p className="text-sm text-rose-600">{state}</p>}
       </form>
     </Card>
+  );
+}
+
+// Staff remove one feedback entry (test or mistaken sends): bin, then Confirm delete.
+function DeleteFeedback({ job, entry, onAction }) {
+  const [confirm, setConfirm] = useState(false);
+  if (!confirm) {
+    return <Button size="sm" variant="ghost" onClick={() => setConfirm(true)} aria-label="Delete this feedback"><Trash2 size={14} /></Button>;
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <Button size="sm" variant="danger" onClick={() => onAction(() => deleteFeedback(job.id, entry.at)).then(() => setConfirm(false))}>Confirm delete</Button>
+      <Button size="sm" variant="ghost" onClick={() => setConfirm(false)}>Cancel</Button>
+    </span>
   );
 }
 

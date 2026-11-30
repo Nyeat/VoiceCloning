@@ -7,6 +7,7 @@ import ntuLogo from '@/assets/ntu-logo.png';
 import campusPhoto from '@/assets/lkc-campus.jpg';
 import { useAuth } from '@/auth/useAuth';
 import { cn } from '@/lib/utils';
+import { emailTypoFix } from './emailTypos.js';
 
 export function Brand({ product, tone = 'light' }) {
   return (
@@ -234,9 +235,18 @@ function EmailSignIn({ onSignIn }) {
       </form>
     );
   }
+  const typoFix = emailTypoFix(email);
   return (
     <form onSubmit={(event) => { event.preventDefault(); run({ email: email.trim() }); }} className="space-y-2.5">
-      <input required type="email" aria-label="Email" placeholder="Your email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className={field} />
+      <input required type="email" aria-label="Email" aria-describedby="email-check" placeholder="Your email, e.g. name@gmail.com" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className={field} />
+      {typoFix ? (
+        <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 [overflow-wrap:anywhere]">
+          Did you mean <b>{typoFix}</b>?{' '}
+          <button type="button" onClick={() => setEmail(typoFix)} className="font-semibold text-primary underline">Use this</button>
+        </p>
+      ) : (
+        <p id="email-check" className="text-xs text-slate-600">Check your email is typed correctly (e.g. <b>@gmail.com</b>): your bookings and results are sent there, and a different spelling opens a different, empty account.</p>
+      )}
       <button type="submit" disabled={busy} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
         {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
         Sign in

@@ -76,20 +76,32 @@ function latestBy(items, field) {
  * (ISO) is a time the UI formats and appends where relevant.
  */
 export function positionOf({ jobs, recordingSlots, testSlots, now }) {
-  const job = latestBy(jobs, 'createdAt');
-  const session = latestBy(recordingSlots, 'start');
-  if (session && (!job || ms(session.start) > ms(job.createdAt))) {
-    if (ms(session.start) > now) {
-      return session.status === 'draft'
-        ? { stop: 'book', alert: true, note: 'Draft · publish it', at: session.start, href: '/sessions' }
-        : { stop: 'book', alert: false, note: 'Session', at: session.start, href: '/sessions' };
-    }
+  // The person's real state comes first (owner 2026-11-30): a set past recording
+  // (queued, training, QC, approved, testing) places them, even if a recording
+  // session was booked after it. Withdrawn or reset sets are behind them.
+  const live = latestBy(jobs.filter((item) => item.status !== 'cancelled' && !item.recordingReopened), 'createdAt');
+  if (live && live.status !== 'uploading') return jobPosition(live, testSlots, now);
+  // Only a session after their last finished set counts; an older one was used up.
+  const last = latestBy(jobs.filter((item) => item !== live), 'createdAt');
+  const session = latestBy(recordingSlots.filter((slot) => !last || ms(slot.start) > ms(last.createdAt)), 'start');
+  if (session && ms(session.start) > now) {
+    return session.status === 'draft'
+      ? { stop: 'book', alert: true, note: 'Draft · publish it', at: session.start, href: '/sessions' }
+      : { stop: 'book', alert: false, note: 'Session', at: session.start, href: '/sessions' };
+  }
+  if (live) return { stop: 'record', alert: false, note: 'Uploading', at: null, href: '/recording' };
+  if (session) {
     if (ms(session.end) > now) return { stop: 'record', alert: false, note: 'Recording now', at: null, href: '/recording' };
     return { stop: 'record', alert: true, note: 'Recorded · upload audio', at: null, href: '/recording' };
   }
-  if (!job) return null;
-  // Reset after a finished run: back at the start, free to record another voice.
-  if (job.recordingReopened) return { stop: 'record', alert: false, note: 'Reset · can record a new voice', at: null, href: '/recording' };
+  if (!last) return null;
+  // Withdrawn, or reset after a finished run: back to recording a voice.
+  return last.status === 'cancelled'
+    ? { stop: 'record', alert: false, note: 'Withdrawn · to record again', at: null, href: '/recording' }
+    : { stop: 'record', alert: false, note: 'Reset · can record a new voice', at: null, href: '/recording' };
+}
+
+function jobPosition(job, testSlots, now) {
   const review = `/review/${encodeURIComponent(job.id)}`;
   switch (job.status) {
     case 'uploading':
@@ -131,7 +143,8 @@ export function positionOf({ jobs, recordingSlots, testSlots, now }) {
  */
 export function buildLine(overview) {
   const now = ms(overview?.now) || Date.now();
-  const jobs = (overview?.jobs || []).filter((job) => job.status !== 'cancelled');
+  // Withdrawn sets stay in: they put the person back at "to record".
+  const jobs = overview?.jobs || [];
   const slots = overview?.slots || [];
   const people = new Map();
   const touch = (email, name) => {

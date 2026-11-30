@@ -3165,3 +3165,32 @@
   (50 terms, 5 scenarios, app rules: 8-18 word sentences, all terms checked). Read both with free Microsoft
   `edge-tts` voice en-SG-WayneNeural (needs edge-tts >= 7.4.1; older versions get 403): 26.4 + 4.5 min MP3, kept
   outside the repo, for uploading a synthetic voice to test the Voice Studio pipeline end to end.
+- Studio staff tweaks (deploy: Lambda + studio client, dev + staging, see HANDOFF): staff can delete one feedback entry
+  (bin -> Confirm delete in 6 Testing & feedback and QC "Lecturer feedback"; `DELETE admin/jobs/:id/feedback?at=`,
+  `wf.deleteFeedback` re-derives testingClosedAt, logged in Clean up as "Deleted feedback from"). Sign-in shows "check
+  your email is typed correctly" and "Did you mean ...@gmail.com? Use this" for common domain typos
+  (`client/src/studio/emailTypos.js`). Clean up: no Delete; withdrawn runs leave Entries (log keeps them); Withdraw only
+  for runs in progress (uploading/queued/QC/failed, `canWithdraw`), finished runs get Reset only. Feedback button now
+  "Send feedback" (feedback never ends testing). Recording-stage Delete for stale uploads kept. Tests: lambda studio
+  83/83, client 612/612, studio build OK. Not live-checked in a browser. Staff test plan doc rewritten: sign-in code +
+  typo rows, Test 3 = booking only, 4B delete rows fixed (no Delete while on the GPU), feedback delete, new Test 8 Clean up.
+- Line map + auth fixes (DEPLOYED Lambda + studio client, dev + staging): `client/src/studio/superLine.js` positionOf now
+  puts the real stage first (a set past recording wins over a later booked session, so QC stays QC); a session counts only
+  if it starts after the person's last set (used-up sessions ignored); withdrawn people return to Recording "Withdrawn ·
+  to record again" (buildLine keeps cancelled jobs), so To record = people who really still need to record. "Sign in to
+  see your voices" for email/code super users: same-origin GETs carry no Origin header, so `lambda/voice-profile` /mine
+  with `scope=studio` now uses a forceStudio auth guard (`studioAuthGuard`). Availability "taken" email: no bug; it is
+  sent when the booking goes out (host presses I'll run it), not when free time is greyed. Tests: lambda 511/511 (new
+  studio-guard test), client 614/614 (2 new line tests), studio build OK. Test plan: Test 3 now the two-staff host flow,
+  Test 8 adds withdraw -> To record -> re-upload and the QC-beats-booking check.
+- Inference GPU no longer starts because training runs (DEPLOYED Lambda dev + staging): the scheduled idle check
+  (`lambda/instance/index.js` syncInferenceFleet raise:false) never raises the inference ASG; it only zeroes it when the
+  fixed GPU is off. Inference GPUs start on real demand via the coordinator (staff shared QC GPU, each lecturer's own slot
+  GPU, live sites); the manual /instance/start still pins one. Tests: lambda 512/512 (new idle-check test). Live staging
+  ASG after deploy: min 0, desired 2 (2 running; coordinator sweep scales idle ones in, not touched by hand).
+- Slot move keeps a near GPU (DEPLOYED Lambda dev + staging): moving/deleting a test slot no longer stops the person's GPU
+  when their next published slot starts within 60 min (`wf.keepsSlotGpu`, `KEEP_GPU_FOR_NEXT_SLOT_MINUTES`); before, a
+  move to 30-60 min ahead stopped it and booted another. End-of-slot release unchanged (bridges only gaps < 30 min).
+  Tests: lambda 512/512. Live check of Nat's test (14:18 SGT, staging coordinator): he was on his own per-person GPU
+  (owner reserved:studio-p-…, voice cs-nathanael-ng_7, up since 12:17 SGT); the staff QC GPU (reserved:studio-qc) held
+  his _4 voice. No cross-owner use seen.

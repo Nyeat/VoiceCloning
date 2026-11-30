@@ -22,7 +22,7 @@ import {
 } from './accounts.js';
 import { createGoogleVerifier } from './googleToken.js';
 import { signStudioSession, STUDIO_SESSION_DAYS } from '../shared/studioSession.js';
-import { createMailer, emailConfigured, templates } from './mailer.js';
+import { createMailer, emailConfigured, formatSgt, templates } from './mailer.js';
 import { validatePronunciation, voiceDictionaryKey } from './pronunciation.js';
 import {
   chargeAiUse, createOpenAiCaller, generateTermList, knownTextFiles, validateScenarioRequest, validateTermsRequest, writeScenario,
@@ -1175,6 +1175,19 @@ export function createHandler({
             const from = wf.findJob(state, parts[2])?.status || '';
             const { job, slotsRemoved } = wf.deleteJob(state, parts[2], now);
             wf.logCleanup(state, { actor: email, action: 'deleted', job, from, note: slotsRemoved ? `${slotsRemoved} test slot${slotsRemoved === 1 ? '' : 's'} removed` : '', now });
+            return null;
+          });
+          return ok(await adminView((await store.read()).state, email), {}, event);
+        }
+
+        // Remove one feedback entry; the time comes in the query string (CloudFront rejects a DELETE body).
+        if (route === 'DELETE admin/jobs/:id/feedback') {
+          const at = String(event.queryStringParameters?.at || body.at || '');
+          await updateState(store, (state) => {
+            const job = wf.findJob(state, parts[2]);
+            if (!job) throw wf.clientError(404, 'Job not found');
+            const removed = wf.deleteFeedback(job, at);
+            wf.logCleanup(state, { actor: email, action: 'feedback-deleted', job, note: `${removed.rating}/5, sent ${formatSgt(removed.at)}`, now });
             return null;
           });
           return ok(await adminView((await store.read()).state, email), {}, event);

@@ -550,7 +550,8 @@ export function studioTrainedVoices(state) {
 export function cleanupRecords(state, now = Date.now()) {
   const upcomingTest = (email) => state.slots.some((slot) => slot.status !== 'cancelled' && slotKind(slot) === 'test'
     && sameNtuPerson(slot.assigneeEmail, email) && slotEnd(slot) > now);
-  return state.jobs.map((job) => {
+  // Withdrawn sets leave the list (owner 2026-11-30): withdraw is the removal; the log keeps it.
+  return state.jobs.filter((job) => job.status !== 'cancelled').map((job) => {
     const times = [job.createdAt, job.queuedAt, job.startedAt, job.finishedAt,
       ...(job.reviews || []).map((entry) => entry.at), ...(job.feedback || []).map((entry) => entry.at)]
       .map((value) => Date.parse(value || '')).filter(Number.isFinite);
@@ -558,7 +559,6 @@ export function cleanupRecords(state, now = Date.now()) {
     const idleDays = lastAt ? Math.floor((now - lastAt) / 86_400_000) : null;
     let stale = '';
     if (job.status === 'uploading' && idleDays >= 1) stale = 'Upload never finished';
-    else if (job.status === 'cancelled') stale = 'Withdrawn';
     else if (job.status === 'failed') stale = 'Training failed';
     else if (['approved', 'scheduled'].includes(job.status) && !job.testingClosedAt && !upcomingTest(job.ownerEmail)) stale = 'Approved, no test slot';
     else if (idleDays >= 14 && job.status !== 'training') stale = `No activity for ${idleDays} days`;
@@ -567,7 +567,10 @@ export function cleanupRecords(state, now = Date.now()) {
       createdAt: job.createdAt, lastAt: lastAt ? iso(lastAt) : null, idleDays, stale, files: (job.files || []).length,
       // Finished run (approved and tested) not reset yet: Clean up offers "Reset for a new voice".
       canReset: ['approved', 'scheduled'].includes(job.status) && Boolean(job.testingClosedAt) && !job.recordingReopened,
-      reset: Boolean(job.recordingReopened) && job.status !== 'cancelled',
+      reset: Boolean(job.recordingReopened),
+      // Withdraw is for a run still in progress (e.g. training keeps failing), not
+      // a finished one (Reset) and not while it is on the GPU.
+      canWithdraw: ['uploading', 'queued', 'quality-check', 'review', 'failed'].includes(job.status),
     };
   }).sort((a, b) => Number(Boolean(b.stale)) - Number(Boolean(a.stale)) || String(b.createdAt).localeCompare(String(a.createdAt)));
 }
@@ -599,6 +602,19 @@ export function addFeedback(job, { email, rating, comment, likeness = '', issues
   // a slot (owner 2026-11-27): they keep testing, in and outside slots.
   if (sameNtuPerson(entry.email, job.ownerEmail) && !job.testingClosedAt) job.testingClosedAt = iso(now);
   return job;
+}
+
+/**
+ * A super user removes one feedback entry (picked by its time). testingClosedAt
+ * follows what is left: the lecturer's earliest remaining entry, else cleared.
+ */
+export function deleteFeedback(job, at) {
+  const index = (job.feedback || []).findIndex((entry) => entry.at === at);
+  if (!at || index < 0) throw clientError(404, 'That feedback is no longer there');
+  const [removed] = job.feedback.splice(index, 1);
+  const own = job.feedback.filter((entry) => sameNtuPerson(entry.email, job.ownerEmail)).map((entry) => entry.at).sort();
+  job.testingClosedAt = own[0] || null;
+  return removed;
 }
 
 // ── Slots ────────────────────────────────────────────────────────────────
@@ -1099,10 +1115,20 @@ export function discardPending(state, id) {
   return slot;
 }
 
+// Moving or deleting a slot keeps the person's GPU when their next slot starts within
+// this long: stopping it and booting another (5-15 min) soon after only wastes both.
+export const KEEP_GPU_FOR_NEXT_SLOT_MINUTES = 60;
+
+/** Does this person keep their GPU now: a slot holds it, or their next one starts within the hour? */
+export function keepsSlotGpu(state, email, now) {
+  if (gpuHolds(state, now).some((hold) => sameNtuPerson(hold.slot.assigneeEmail, email))) return true;
+  return state.slots.some((slot) => slotHoldsGpu(slot) && sameNtuPerson(slot.assigneeEmail, email)
+    && ms(slot.start) > now && ms(slot.start) - now <= KEEP_GPU_FOR_NEXT_SLOT_MINUTES * MINUTE);
+}
+
 export function gpuToRelease(state, before, now) {
   if (!before || slotKind(before) !== 'test' || !before.warm || before.gpuReleasedAt || !before.assigneeEmail) return '';
-  const stillHeld = gpuHolds(state, now).some((hold) => sameNtuPerson(hold.slot.assigneeEmail, before.assigneeEmail));
-  return stillHeld ? '' : normalizeEmail(before.assigneeEmail);
+  return keepsSlotGpu(state, before.assigneeEmail, now) ? '' : normalizeEmail(before.assigneeEmail);
 }
 
 export function removeSlot(state, id) {
@@ -1470,6 +1496,7 @@ export function mergeVoiceFailures(state, failures = [], now) {
 /**
  * Ended test slots whose GPU warm-up ran and has not been released yet: released
  * at once, unless that person's next slot is already warming (a gap under 30 min).
+ * (Moving a slot uses the hour rule in gpuToRelease instead.)
  */
 export function slotsToRelease(state, now) {
   const held = gpuHolds(state, now).map((hold) => normalizeEmail(hold.slot.assigneeEmail));
