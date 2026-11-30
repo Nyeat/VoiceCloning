@@ -592,7 +592,7 @@ const SCHEDULE_COPY = {
   test: {
     title: 'Test slot calendar',
     help: 'Click a time, then pick the approved lecturers to assign it to. Each gets a GPU of their own.',
-    footer: 'Publishing emails each person their time. Their GPU starts 30 minutes before with their voice loaded. Outside a slot they can still test with a cold start; sending feedback ends their testing.',
+    footer: 'Publishing emails each person their time. Their GPU starts 30 minutes before with their voice loaded. Outside a slot they can still test with a cold start; feedback does not end their testing.',
     list: 'Upcoming test slots',
     open: '—',
     tones: ['booked', 'draft', 'live'],
