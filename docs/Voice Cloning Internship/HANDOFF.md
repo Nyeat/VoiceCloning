@@ -19,6 +19,8 @@ Last updated: 2026-11-30
 - 11-30 4b7df5a + 1ddab62 (emails) DEPLOYED dev + staging: lecturers sign in by typing an email only (no password,
   no Google); super-user addresses refused (Microsoft). Staff test plan: https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8. Next: staff run it.
   Studio mobile pass (both roles) DEPLOYED studio client dev + staging; checked 320/375/768 px (CHANGELOG 11-30).
+  11-30 7834f4a DEPLOYED dev + staging: user dropdown (new emails ok) for bookings/uploads, mic picker before recording,
+  reset people off To record (CHANGELOG 11-30).
   11-30 later DEPLOYED Lambda + studio client dev + staging, committed: feedback delete, email-typo hint, Clean up = Reset/Withdraw
   only, line map = real stage first, code super users list voices, no inference GPU from training, slot move keeps GPU if next slot < 60 min.
 - One tree: Dev `separate-containers-new` = Staging `codex/staging-multi-user-scaling` (same commit); runtime
