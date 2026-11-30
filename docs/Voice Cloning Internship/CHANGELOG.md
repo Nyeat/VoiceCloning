@@ -3160,3 +3160,8 @@
   `client/src/studio/StudioChrome.jsx` EmailSignIn. `shared/studioSession.js` treats via `email-code` as verified (gateway
   copy synced). Tests: lambda 508/508 (new code-flow + 5-try lockout tests), gateway 191/191, client studio 50/50,
   studio build OK; live endpoint answers on both sites. Not yet tried live with a real code email.
+- Test recording audio (no code change): exported the Part 1 normal-reading script word for word from
+  `client/src/studio/recordingScript.js` (23 sections) and wrote a sample Part 2 script for gastroenterology GI bleeding
+  (50 terms, 5 scenarios, app rules: 8-18 word sentences, all terms checked). Read both with free Microsoft
+  `edge-tts` voice en-SG-WayneNeural (needs edge-tts >= 7.4.1; older versions get 403): 26.4 + 4.5 min MP3, kept
+  outside the repo, for uploading a synthetic voice to test the Voice Studio pipeline end to end.
