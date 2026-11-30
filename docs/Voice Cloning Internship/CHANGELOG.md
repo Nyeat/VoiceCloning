@@ -3140,3 +3140,7 @@
   (5ab195c), deploy-client -Mode studio dev + staging (4b7df5a).
 - Staff test plan doc (7 tests, 13 screenshots of the real UI from a local in-memory studio + Vite, sample people):
   https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8. Not covered by screenshots: the GPU tester (needs a live GPU).
+- Emails (`lambda/studio/mailer.js`, 1ddab62, deploy-lambda dev + staging): footer says sign in with email (not Google);
+  feedback email says testing stays open (was "closed, GPU released"); cancelled test slot no longer says "pick another
+  published time". studio tests 80/80. Test plan doc expanded: non-super-user Gmail for the lecturer, email table,
+  4B staff upload, 6B move slot, 6C/6D multiple slots.
