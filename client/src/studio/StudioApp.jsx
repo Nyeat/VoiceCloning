@@ -1337,7 +1337,7 @@ function JourneySteps({ step, retrain = false }) {
   );
 }
 
-function VoiceJourney({ job, now, testSlot, testingClosed = false }) {
+function VoiceJourney({ job, now, testSlot, testingClosed = false, betweenSlots = false }) {
   const step = journeyStep(job.status);
   const estimate = job.estimate;
   // A retrain after quality check goes round again: retraining → quality check → test.
@@ -1378,11 +1378,13 @@ function VoiceJourney({ job, now, testSlot, testingClosed = false }) {
   } else if (job.status === 'ready' && testSlot) {
     // Feedback already sent in an earlier slot: thank them, then the next time.
     const lastFeedback = (job.feedback || []).at(-1);
-    title = lastFeedback ? 'Thank you — your next test time is booked' : 'Your test time is booked';
+    title = lastFeedback || betweenSlots ? 'Your next test time is booked' : 'Your test time is booked';
     body = (
       <>
-        {lastFeedback && <p>We received your feedback on {formatSgt(lastFeedback.at)} SGT.</p>}
-        <p>{lastFeedback ? 'Your next test time: ' : ''}<b>{formatRange(testSlot.start, testSlot.end)}</b> ({relativeFromNow(testSlot.start, now)}). A GPU is warmed up just for you before it starts; we email you that morning.</p>
+        {lastFeedback && <p>Thank you: we received your feedback on {formatSgt(lastFeedback.at)} SGT.</p>}
+        <p>{lastFeedback || betweenSlots ? 'Your next test time: ' : ''}<b>{formatRange(testSlot.start, testSlot.end)}</b> ({relativeFromNow(testSlot.start, now)}). A GPU is warmed up just for you before it starts; we email you that morning.</p>
+        {/* Owner 2026-11-30: after a slot, testing waits for the next one. */}
+        {betweenSlots && <p>You can test your voice again when it starts. This page opens the tester by itself then.</p>}
       </>
     );
   } else if (job.status === 'ready' && testingClosed) {
@@ -1425,6 +1427,9 @@ function LecturerHome({ me: initialMe, refresh }) {
   const openToTest = testable.filter((job) => accessOf[job.voiceName]?.allowed !== false);
   const slotsOver = testable.length > 0 && openToTest.length === 0
     && testable.some((job) => accessOf[job.voiceName]?.reason === 'slots-over');
+  // A slot is over and the next is booked: no testing until it starts (owner 2026-11-30).
+  const betweenSlots = testable.length > 0 && openToTest.length === 0
+    && testable.some((job) => accessOf[job.voiceName]?.reason === 'between-slots');
   const submitted = me.jobs.filter((job) => !['uploading', 'cancelled'].includes(job.status));
   // Sets still on their way; once every one is tested, the newest shows "session finished".
   const finished = (job) => job.status === 'ready' && Boolean(job.testingClosedAt);
@@ -1504,7 +1509,7 @@ function LecturerHome({ me: initialMe, refresh }) {
     // Sent: only the status of what comes next, never the recording page again.
     content = (
       <>
-        {journeys.map((job) => <VoiceJourney key={job.id} job={job} now={now} testSlot={job.status === 'ready' ? testSlot : null} testingClosed={slotsOver} />)}
+        {journeys.map((job) => <VoiceJourney key={job.id} job={job} now={now} testSlot={job.status === 'ready' ? testSlot : null} testingClosed={slotsOver} betweenSlots={betweenSlots} />)}
         {/* Their test time is over but they have not sent feedback yet: ask for it
             here too, so the finished page is not a dead end (owner 2026-11-25). */}
         {(me.testedSlot || slotsOver) && !testSlot && feedbackTarget && !feedbackTarget.testingClosedAt && (

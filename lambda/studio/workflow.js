@@ -1341,11 +1341,12 @@ function approvedVoicesOf(state, email) {
 /**
  * Whether this person may load and speak with this voice right now.
  * Super users review any voice at any time, on their own GPU. A lecturer uses
- * only their own approved voices, on a GPU of their own: warmed for their test
- * slot, or started on demand (cold start) before it or between slots. Testing
- * closes once their last test slot for this voice is over (owner 2026-11-30:
- * before the first slot or during a slot, never after the last); a new test
- * slot, or a newly approved voice, opens it again. Feedback changes nothing.
+ * only their own approved voices, on a GPU of their own: during their test
+ * slot, or on demand (cold start) before their first slot. Owner 2026-11-30:
+ * "either test before first slot or during slot" — once one of their slots for
+ * this voice is over, they test only inside a slot ('between-slots' while
+ * another is booked, 'slots-over' after the last). A newly approved voice
+ * starts over. Feedback changes nothing.
  */
 export function voiceAccess(state, { email, voiceName, now, superuser }) {
   const ownApproved = approvedVoicesOf(state, email).includes(voiceName);
@@ -1354,7 +1355,9 @@ export function voiceAccess(state, { email, voiceName, now, superuser }) {
   if (!ownApproved) return { allowed: false, reason: 'not-approved' };
   if (active) return { allowed: true, reason: 'in-slot', slot: active };
   const upcoming = upcomingSlotFor(state, email, now, 'test');
-  if (!upcoming && testSlotsOverFor(state, email, voiceName, now)) return { allowed: false, reason: 'slots-over' };
+  if (testSlotsOverFor(state, email, voiceName, now)) {
+    return { allowed: false, reason: upcoming ? 'between-slots' : 'slots-over', slot: upcoming };
+  }
   return { allowed: true, reason: 'on-demand', slot: upcoming };
 }
 

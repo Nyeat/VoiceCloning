@@ -527,13 +527,14 @@ test('feedback never ends a slot or closes testing, before, during or after slot
   assert.equal(nat.testingClosedAt, new Date(T0 + 10 * MIN).toISOString(), 'first feedback time is kept');
   assert.equal(wf.findSlot(state, 's1').completedAt, undefined, 'the slot keeps running');
   assert.equal(asNat(T0 + 46 * MIN), 'in-slot');
-  assert.equal(asNat(T0 + 120 * MIN), 'on-demand', 'between slots');
+  assert.equal(asNat(T0 + 120 * MIN), 'between-slots', 'between slots: no testing (owner 2026-11-30)');
   assert.equal(wf.gpuHolds(state, T0 + 280 * MIN)[0]?.slot.id, 's2', 'the next slot still warms');
   assert.equal(asNat(T0 + 310 * MIN), 'in-slot');
   assert.equal(asNat(T0 + 400 * MIN), 'slots-over', 'after the last slot');
   wf.addSlot(state, { id: 's3', start: new Date(T0 + 500 * MIN).toISOString(), end: new Date(T0 + 560 * MIN).toISOString(), assigneeEmail: 'nat@ntu.edu.sg', now: T0 + 400 * MIN });
   wf.publishSlots(state, T0 + 400 * MIN);
-  assert.equal(asNat(T0 + 410 * MIN), 'on-demand', 'a new test slot reopens testing before it');
+  assert.equal(asNat(T0 + 410 * MIN), 'between-slots', 'a new slot after the last: test only inside it');
+  assert.equal(asNat(T0 + 501 * MIN), 'in-slot');
 });
 
 test('a super user deletes one feedback entry; testingClosedAt follows what is left', () => {
