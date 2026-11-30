@@ -94,11 +94,10 @@ export function positionOf({ jobs, recordingSlots, testSlots, now }) {
     if (ms(session.end) > now) return { stop: 'record', alert: false, note: 'Recording now', at: null, href: '/recording' };
     return { stop: 'record', alert: true, note: 'Recorded · upload audio', at: null, href: '/recording' };
   }
-  if (!last) return null;
-  // Withdrawn, or reset after a finished run: back to recording a voice.
-  return last.status === 'cancelled'
-    ? { stop: 'record', alert: false, note: 'Withdrawn · to record again', at: null, href: '/recording' }
-    : { stop: 'record', alert: false, note: 'Reset · can record a new voice', at: null, href: '/recording' };
+  // Withdrawn, or reset after a finished run, with nothing new booked: their run
+  // is over, so they are off the line (owner 2026-11-30: they cluttered "To record").
+  // A new session or upload puts them back; anyone can still be uploaded for.
+  return null;
 }
 
 function jobPosition(job, testSlots, now) {

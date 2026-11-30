@@ -1,5 +1,8 @@
 # Active TODO
 
+- [ ] Free space on C: (10 MB left, 2026-11-30), then build + deploy studio (user picker, mic picker, To record fix)
+  to dev/staging and add the lecturer test-slot screenshot to the staff test plan (Test 6).
+
 - [ ] Staff run the Voice Studio test plan on staging (https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8, 2026-11-30);
   fix what fails. Email-only sign-in (deployed 4b7df5a) is unverified by design: revisit before real lecturers use it.
 

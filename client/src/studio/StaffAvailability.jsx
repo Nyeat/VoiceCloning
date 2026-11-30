@@ -16,6 +16,7 @@ import {
 import { addSlot, deleteSlot, editSlot, formatSgt, publishSlots } from './studioApi.js';
 import { Button, Card } from './StudioChrome.jsx';
 import { StaffChip } from './StaffField.jsx';
+import { UserPicker } from './UserPicker.jsx';
 import { slotHosts } from './staffColors.js';
 import {
   awaitsHost, overlapBands, overriddenFor, staffColumns, staffFreeFor, staffLabel, takenParts,
@@ -88,14 +89,13 @@ function HostPicker({ candidates, staff, value, onChange }) {
   );
 }
 
-function Composer({ draft, setDraft, slots, staff, me, onSave, onDelete, onCancel, onBookHere }) {
+function Composer({ draft, setDraft, slots, staff, me, users = [], onSave, onDelete, onCancel, onBookHere }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const booking = draft.mode === 'booking';
   const range = rangeOf(draft);
   const candidates = booking ? staffFreeFor(slots, range, draft.id || '').filter((name) => staff.some((other) => same(other, name))) : [];
   const host = booking ? (draft.hostTouched ? draft.host : candidates[0] || draft.host || '') : '';
   const email = String(draft.person || '').trim();
-  const badEmail = Boolean(email) && !EMAIL_SHAPE.test(email);
   const bumped = booking ? candidates.filter((name) => !same(name, host)) : [];
   const canSave = booking ? EMAIL_SHAPE.test(email) : Boolean(me);
   const title = booking ? (draft.id ? 'Edit booking' : 'Book a lecturer') : (draft.id ? 'Your free time' : 'Mark your free time');
@@ -120,12 +120,18 @@ function Composer({ draft, setDraft, slots, staff, me, onSave, onDelete, onCance
       <TimeFields draft={draft} setDraft={setDraft} />
       {booking ? (
         <>
-          <label className="block text-xs font-medium text-slate-600">Lecturer&apos;s email
-            <input value={draft.person || ''} onChange={(event) => setDraft({ ...draft, person: event.target.value })} type="email" placeholder="name@ntu.edu.sg" aria-invalid={badEmail} className={cn(fieldClass, badEmail && 'border-rose-400')} />
-          </label>
-          <label className="block text-xs font-medium text-slate-600">Their name (optional)
-            <input value={draft.name || ''} onChange={(event) => setDraft({ ...draft, name: event.target.value })} maxLength={80} placeholder="e.g. Dr Lim" className={fieldClass} />
-          </label>
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-slate-600">Lecturer (please include)</p>
+            <UserPicker
+              users={users}
+              email={draft.person || ''}
+              name={draft.name || ''}
+              onChange={({ email, name }) => setDraft({ ...draft, person: email, name })}
+              inputClass="h-10"
+              emptyLabel="Choose a lecturer…"
+              idPrefix="avail-booking"
+            />
+          </div>
           <HostPicker candidates={candidates} staff={staff} value={host} onChange={(name) => setDraft({ ...draft, host: name, hostTouched: true })} />
           {bumped.length > 0 && (
             <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] leading-snug text-amber-950">
@@ -467,6 +473,7 @@ export function StaffAvailability({ overview, onAction }) {
                 key={`${draft.id || 'new'}-${draft.mode}`}
                 draft={draft}
                 setDraft={setDraft}
+                users={overview.users || []}
                 slots={slots}
                 staff={staff}
                 me={me}

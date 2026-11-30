@@ -45,6 +45,7 @@ import { StaffAvailability } from './StaffAvailability.jsx';
 import { CleanUp } from './CleanUp.jsx';
 import { MobileLine, StageHeader, SuperSidebar } from './SuperLineChrome.jsx';
 import { LineMap } from './LineMap.jsx';
+import { UserPicker } from './UserPicker.jsx';
 import { PersonTrip, QualityList, RecordingStage, TestingNow, TrainingStage, VoiceFailures } from './LineStages.jsx';
 
 function who(job) {
@@ -337,35 +338,28 @@ function slotTone(slot, now) {
 
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/u;
 
-const fieldClass = 'mt-1 block h-10 w-full rounded-lg border border-slate-300 px-3 text-sm';
-
 // Recording session: optionally the lecturer it is booked for. Left blank, the
 // session stays free (green); filled in, it is booked for them (red).
-function RecordingPersonFields({ draft, setDraft }) {
+function RecordingPersonFields({ draft, setDraft, users }) {
   const email = String(draft.person || '').trim();
-  const badEmail = Boolean(email) && !EMAIL_SHAPE.test(email);
-  const booked = Boolean(email) && !badEmail;
+  const booked = Boolean(email) && EMAIL_SHAPE.test(email);
   return (
     <div className="space-y-2">
-      <label className="block text-xs font-medium text-slate-600">Their email (optional)
-        <input
-          value={draft.person || ''}
-          onChange={(event) => setDraft({ ...draft, person: event.target.value })}
-          type="email"
-          placeholder="name@gmail.com"
-          aria-invalid={badEmail}
-          className={cn(fieldClass, badEmail && 'border-rose-400')}
-        />
-      </label>
-      {badEmail && <p className="text-[11px] font-medium text-rose-700">That email does not look right.</p>}
-      <label className="block text-xs font-medium text-slate-600">Their name (optional)
-        <input value={draft.name || ''} onChange={(event) => setDraft({ ...draft, name: event.target.value })} maxLength={80} placeholder="e.g. Dr Lim" className={fieldClass} />
-      </label>
+      <p className="text-xs font-medium text-slate-600">Who is it for? (please include)</p>
+      <UserPicker
+        users={users}
+        email={draft.person || ''}
+        name={draft.name || ''}
+        onChange={({ email: nextEmail, name }) => setDraft({ ...draft, person: nextEmail, name })}
+        inputClass="h-10"
+        emptyLabel="Nobody yet (free session)"
+        idPrefix="booking"
+      />
       <p className={cn('flex items-start gap-2 rounded-lg px-2.5 py-2 text-[11px] leading-snug', booked ? 'bg-rose-50 text-rose-900' : 'bg-emerald-50 text-emerald-900')}>
         <span aria-hidden="true" className={cn('mt-0.5 h-2.5 w-2.5 shrink-0 rounded-full', booked ? 'bg-rose-500' : 'bg-emerald-500')} />
         {booked
           ? 'Booked for this lecturer. Publishing emails them, with reminders the day before and on the day.'
-          : 'Free session: nobody is booked yet, so nobody is emailed. Fill in an email to book it.'}
+          : 'Free session: nobody is booked yet, so nobody is emailed. Choose a person to book it.'}
       </p>
     </div>
   );
@@ -492,7 +486,7 @@ function AvailabilityFields({ draft, setDraft, availability, me, onPickAnother }
   );
 }
 
-function SlotComposer({ kind, draft, setDraft, people, staffSuggestions, onSave, onDelete, onDiscard, onCancel, availability, me, onPickAnother }) {
+function SlotComposer({ kind, draft, setDraft, people, users = [], staffSuggestions, onSave, onDelete, onDiscard, onCancel, availability, me, onPickAnother }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const typedEmail = String(draft.person || '').trim();
   const taken = kind === 'recording' && Boolean(availability?.overriddenBy);
@@ -530,7 +524,7 @@ function SlotComposer({ kind, draft, setDraft, people, staffSuggestions, onSave,
           ))}
         </div>
       </div>
-      {kind === 'recording' && !taken && <RecordingPersonFields draft={draft} setDraft={setDraft} />}
+      {kind === 'recording' && !taken && <RecordingPersonFields draft={draft} setDraft={setDraft} users={users} />}
       {kind === 'test' && <TestPeopleField draft={draft} setDraft={setDraft} people={people} />}
       {kind === 'recording' && availability && <AvailabilityFields draft={draft} setDraft={setDraft} availability={availability} me={me} onPickAnother={onPickAnother} />}
       {kind === 'recording' && (
@@ -812,6 +806,7 @@ function Schedule({ overview, onAction, kind = 'test' }) {
               kind={kind}
               draft={draft}
               setDraft={setDraft}
+              users={overview.users || []}
               people={people}
               staffSuggestions={staffSuggestions}
               onSave={save}

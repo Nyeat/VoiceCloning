@@ -656,6 +656,24 @@ export function createHandler({
     } catch {
       worker = null;
     }
+    // Everyone a super user can book or upload for (not super users): signed-up
+    // accounts plus anyone who already has a voice or a booking.
+    let signedUp = [];
+    try {
+      signedUp = (await service.accountStore.read()).state?.accounts || [];
+    } catch {
+      signedUp = [];
+    }
+    const users = new Map();
+    const addUser = (email, name, isAccount = false) => {
+      const key = String(email || '').trim().toLowerCase();
+      if (!key || wf.isSuperuser(fullState, key, env)) return;
+      const current = users.get(key);
+      users.set(key, { email: key, name: current?.name || String(name || '').trim(), signedUp: Boolean(current?.signedUp || isAccount) });
+    };
+    signedUp.forEach((account) => addUser(account.email, account.name, true));
+    state.jobs.forEach((job) => addUser(job.ownerEmail, job.ownerName));
+    state.slots.forEach((slot) => addUser(slot.assigneeEmail, slot.assigneeName));
     const estimates = new Map(wf.estimateQueue(state, { now, gpuRunning: Boolean(worker), env }).map((entry) => [entry.jobId, entry]));
     return {
       jobs: state.jobs
@@ -676,6 +694,7 @@ export function createHandler({
         name: job.ownerName,
         approvedVoices: state.jobs.filter((other) => other.ownerEmail === job.ownerEmail && ['approved', 'scheduled'].includes(other.status)).map((other) => other.approvedExpName),
       }])).values()],
+      users: [...users.values()].sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email)),
       // Test slots holding a GPU now (one per person).
       currentSlots: wf.gpuHolds(state, now).map((hold) => ({ ...hold.slot, phase: hold.phase })),
       // Voices that could not be loaded on a GPU (any site), newest first, with why.

@@ -3194,3 +3194,15 @@
   Tests: lambda 512/512. Live check of Nat's test (14:18 SGT, staging coordinator): he was on his own per-person GPU
   (owner reserved:studio-p-…, voice cs-nathanael-ng_7, up since 12:17 SGT); the staff QC GPU (reserved:studio-qc) held
   his _4 voice. No cross-owner use seen.
+
+- Studio (not deployed, not committed): super users pick who a booking/upload is for from a dropdown of users
+  (signed-up accounts + voice owners + booked emails, never super users; new `users` in admin overview,
+  `lambda/studio/index.js` adminView) or type a new email for someone not signed up yet (they see their state once they
+  sign up). New `client/src/studio/UserPicker.jsx`, used in StudioApp RecordingPersonFields, StaffAvailability
+  Composer, RecordApp FilesPanel; "(optional)" labels now "(please include)". Microphone picker always shows before
+  recording with a "Show my microphones" button (asks for the mic once so the browser lists devices), remembers the
+  pick per device, drops an unplugged pick, shows "Using: <mic>" while recording, warns if the browser used another
+  mic (`ScriptReader.jsx`, `wavRecorder.js` unlockMicrophoneList/device()). Reset/withdrawn people with nothing new
+  booked are off the line, so they no longer sit in Recording > To record (`superLine.js` positionOf).
+  Tests: lambda studio index 32/32, workflow 36/36, client studio 54/54, esbuild syntax OK. Untested in a browser
+  (C: had 10 MB free: no build, deploy or screenshot). Staff test plan still lacks the lecturer test-slot screenshot.

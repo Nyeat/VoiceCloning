@@ -18,7 +18,7 @@ import { SpecialtyTermsPanel } from './SpecialtyTermsPanel.jsx';
 import { sectionMinutes } from './specialtyTerms.js';
 import { shouldNudgePartTwo } from './submitFlow.js';
 import {
-  createSubmission, errorText, formatSgt, getMe, relativeFromNow, uploadAndSubmit, withdrawSubmission,
+  createSubmission, errorText, formatSgt, getMe, getOverview, relativeFromNow, uploadAndSubmit, withdrawSubmission,
 } from './studioApi.js';
 import {
   Button, Card, Header, Notice, SignInScreen, StatusPill, formatBytes, formatDuration,
@@ -26,6 +26,7 @@ import {
 import { ConsentDialog, FaqList, FaqPage, readStudioConsent } from './ConsentAndFaq.jsx';
 import { CONSENT_VERSION } from './faqContent.js';
 import { TrainingSettings, trainingSettingsPayload } from './TrainingSettings.jsx';
+import { UserPicker } from './UserPicker.jsx';
 
 const AUDIO_ACCEPT = '.wav,.mp3,.m4a,.flac,.ogg,audio/wav,audio/mpeg,audio/mp4,audio/flac,audio/ogg';
 const AUDIO_EXT = /\.(wav|mp3|m4a|flac|ogg)$/iu;
@@ -112,6 +113,13 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
   // forPerson: prefilled by the console's "Upload audio" (stop 2) for that lecturer.
   const [forEmail, setForEmail] = useState(forPerson?.email || '');
   const [forName, setForName] = useState(forPerson?.name || '');
+  const [users, setUsers] = useState([]);
+  useEffect(() => {
+    if (!superuser) return undefined;
+    let live = true;
+    getOverview().then((data) => { if (live) setUsers(data.users || []); }).catch(() => {});
+    return () => { live = false; };
+  }, [superuser]);
   const forValid = !forEmail.trim() || /^[^\s@]+@[^\s@]+\.[^\s@]+$/u.test(forEmail.trim());
   const [rejected, setRejected] = useState('');
   const totalSeconds = takes.reduce((sum, take) => sum + (take.duration || 0), 0);
@@ -186,26 +194,17 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
         {minutes < MIN_SUBMIT_MINUTES && <p className="text-xs text-amber-700">At least {MIN_SUBMIT_MINUTES} minutes of recordings are needed to submit ({formatDuration(totalSeconds)} so far).</p>}
         {superuser && (
           <div className="space-y-2">
-            <label className="block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500" htmlFor="for-email">For someone else? (optional)</label>
-            <input
-              id="for-email"
-              type="email"
-              value={forEmail}
+            <label className="block text-xs font-semibold uppercase tracking-[0.08em] text-slate-500" htmlFor="for-pick">Who is this voice for? (please include)</label>
+            <UserPicker
+              users={users}
+              email={forEmail}
+              name={forName}
               disabled={submitting}
-              placeholder="their email — leave empty for your own voice"
-              onChange={(event) => setForEmail(event.target.value)}
-              className={cn('h-11 w-full rounded-lg border bg-white px-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:h-10', forValid ? 'border-slate-300' : 'border-rose-400')}
+              onChange={({ email, name }) => { setForEmail(email); setForName(name); }}
+              inputClass="h-11 sm:h-10"
+              emptyLabel="Me (my own voice)"
+              idPrefix="for"
             />
-            {forEmail.trim() && (
-              <input
-                value={forName}
-                maxLength={80}
-                disabled={submitting}
-                placeholder="their name (optional)"
-                onChange={(event) => setForName(event.target.value)}
-                className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:h-10"
-              />
-            )}
             {forEmail.trim() && forValid && <p className="text-xs text-slate-500">The voice goes to {forEmail.trim()}: they are emailed, and when they sign in they see its status and can test it.</p>}
           </div>
         )}
