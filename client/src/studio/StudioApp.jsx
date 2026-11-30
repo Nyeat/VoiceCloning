@@ -1281,6 +1281,11 @@ function FeedbackEntry({ entry, overview }) {
   );
 }
 
+function minutesLeft(end, now) {
+  const minutes = Math.max(0, Math.ceil((Date.parse(end) - now) / 60_000));
+  return minutes <= 1 ? 'under a minute left' : `${minutes} min left`;
+}
+
 function useNow(intervalMs = 15_000) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -1465,7 +1470,17 @@ function LecturerHome({ me: initialMe, refresh }) {
     content = (
       <>
         <div className="rounded-2xl bg-emerald-600 px-4 py-4 text-white sm:px-5">
-          <p className="text-base font-semibold sm:text-lg">{slot ? `Your test time — until ${formatSgt(slot.end, { withDate: false })} SGT` : 'Test your voice'}</p>
+          <p className="text-base font-semibold sm:text-lg">
+            {slot
+              ? `Your test time — until ${formatSgt(slot.end, { withDate: false })} SGT · ${minutesLeft(slot.end, now)}`
+              : 'Test your voice'}
+          </p>
+          {/* Testing early (owner 2026-11-30): say when the slot starts; it carries on, same GPU. */}
+          {!slot && testSlot && (
+            <p className="text-sm font-medium text-white">
+              Your test time starts at {formatSgt(testSlot.start, { withDate: Date.parse(testSlot.start) - now > 12 * 3600_000 })} SGT ({relativeFromNow(testSlot.start, now)}). Keep testing: it carries on, on the same GPU.
+            </p>
+          )}
           <p className="text-sm text-white/85">Paste some text to hear it read in your voice, or chat with it. Fix any word it says wrongly in the Pronunciation panel. Send your feedback below whenever you like — you can keep testing after it.</p>
         </div>
         <TestBench voiceNames={openToTest.map((job) => job.voiceName)} canApply audience="lecturer" slotWarm={slot?.warm || null} />

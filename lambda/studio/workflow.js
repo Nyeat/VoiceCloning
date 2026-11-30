@@ -1167,6 +1167,11 @@ export function publishSlots(state, now, onlyId = '') {
   return toNotify;
 }
 
+/** This person's own test slot running now (several people may share a time). */
+export function activeSlotFor(state, email, now) {
+  return slotsHoldingGpu(state.slots, now).find((slot) => sameNtuPerson(slot.assigneeEmail, email)) || null;
+}
+
 export function currentSlot(state, now) {
   return activeSlotAt(state.slots, now);
 }

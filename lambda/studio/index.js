@@ -633,10 +633,9 @@ export function createHandler({
         const slot = wf.lastTestedSlotFor(state, email, now);
         return slot ? { id: slot.id, start: slot.start, end: slot.end, completedAt: slot.completedAt || null } : null;
       })(),
-      activeSlot: (() => {
-        const active = wf.currentSlot(state, now);
-        return active && wf.sameNtuPerson(active.assigneeEmail, email) ? active : null;
-      })(),
+      // Their own slot running now. Not wf.currentSlot: that is the first slot of
+      // anyone at this time, so a second person sharing the time got none.
+      activeSlot: wf.activeSlotFor(state, email, now),
       // Their voice could not be loaded on a GPU: the page says so (and that the
       // team has been told) instead of offering a test that cannot work.
       voiceFailed: (() => {

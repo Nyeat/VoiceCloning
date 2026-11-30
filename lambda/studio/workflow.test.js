@@ -611,3 +611,16 @@ test('shared super-user GPU: the last pick says who switched it (owner 2026-11-3
   wf.recordSharedGpuPick(state, { email: 'amy@ntu.edu.sg', voiceName: 'x', now: T0 + 2 * MIN });
   assert.equal(wf.sharedGpuPickView(state, 'ben@ntu.edu.sg').pick.who, 'Amy');
 });
+
+test('two people sharing a test time each see their own slot as running', () => {
+  const state = wf.emptyState();
+  for (const [id, email] of [['a1', 'a@ntu.edu.sg'], ['b1', 'b@ntu.edu.sg']]) {
+    const item = job(state, id, email, 0);
+    item.status = 'approved'; item.approvedExpName = id;
+    wf.addSlot(state, { id: `s-${id}`, start: new Date(T0 + 60 * MIN).toISOString(), end: new Date(T0 + 80 * MIN).toISOString(), assigneeEmail: email, now: T0 });
+  }
+  wf.publishSlots(state, T0);
+  assert.equal(wf.activeSlotFor(state, 'a@ntu.edu.sg', T0 + 61 * MIN)?.id, 's-a1');
+  assert.equal(wf.activeSlotFor(state, 'b@ntu.edu.sg', T0 + 61 * MIN)?.id, 's-b1');
+  assert.equal(wf.activeSlotFor(state, 'b@ntu.edu.sg', T0 + 50 * MIN), null, 'warm-up is not the slot');
+});
