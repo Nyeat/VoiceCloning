@@ -20,7 +20,9 @@ function scrypt(password, salt) {
 }
 
 export function normalizeAccounts(raw) {
-  return { schemaVersion: 1, accounts: Array.isArray(raw?.accounts) ? raw.accounts : [] };
+  // codes: pending super-user sign-in codes by email ({ hash, sentAt, expiresAt, tries }).
+  const codes = raw?.codes && typeof raw.codes === 'object' && !Array.isArray(raw.codes) ? raw.codes : {};
+  return { schemaVersion: 1, accounts: Array.isArray(raw?.accounts) ? raw.accounts : [], codes };
 }
 
 export async function hashPassword(password) {

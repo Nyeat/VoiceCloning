@@ -1542,9 +1542,13 @@ function StudioSignIn() {
     saveStudioSession(await googleSignIn(credential));
     await auth.refreshAuthState();
   }
+  // Super-user addresses get { codeSent } first; EmailSignIn then asks for the code.
   async function onEmailSignIn(fields) {
-    saveStudioSession(await emailSignIn(fields));
+    const result = await emailSignIn(fields);
+    if (result?.codeSent) return result;
+    saveStudioSession(result);
     await auth.refreshAuthState();
+    return null;
   }
   return (
     <SignInScreen

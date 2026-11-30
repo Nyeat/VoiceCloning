@@ -6,7 +6,7 @@
 // Who you are comes only from the verified Microsoft token; a super user is
 // someone on the stored list or in STUDIO_SUPERUSERS. Everything else is a
 // lecturer, who only ever sees their own jobs and voices.
-import { randomUUID } from 'crypto';
+import { createHash, randomInt, randomUUID } from 'crypto';
 import path from 'path';
 import { ok, err, preflight, parseJsonBody } from '../shared/cors.js';
 import { createLiveAuthGuard } from '../shared/liveAuth.js';
@@ -27,6 +27,10 @@ import { validatePronunciation, voiceDictionaryKey } from './pronunciation.js';
 import {
   chargeAiUse, createOpenAiCaller, generateTermList, knownTextFiles, validateScenarioRequest, validateTermsRequest, writeScenario,
 } from './specialtyTerms.js';
+
+const SIGN_IN_CODE_MINUTES = 10;
+const SIGN_IN_CODE_TRIES = 5;
+const codeHash = (email, code) => createHash('sha256').update(`studio-sign-in:${email}:${code}`).digest('hex');
 
 // Voice Studio accepts any Microsoft account, so outside addresses get x- voice names.
 const STUDIO_IDENTITY = Object.freeze({ allowExternal: true });
@@ -456,19 +460,61 @@ export function createHandler({
     if (identity?.synthetic || !identity?.email) throw wf.clientError(403, 'A signed-in account is required');
     // Email-only sessions (and older password ones) are unverified addresses (owner 2026-11-30).
     const passwordAccount = identity.passwordAccount === true;
-    const via = identity.via === 'google' ? 'google' : passwordAccount ? 'email' : 'microsoft';
+    const via = identity.via === 'google' ? 'google' : identity.via === 'email-code' || passwordAccount ? 'email' : 'microsoft';
     return { email: String(identity.email).trim().toLowerCase(), passwordAccount, via };
   }
 
+  // One-time sign-in code for super-user addresses: 6 digits, 10 minutes, 5 tries,
+  // stored only as a hash in the accounts document (never the console state).
+  async function superuserCodeLogin(email, name, code) {
+    const now = clock();
+    const typed = String(code || '').replace(/\D/gu, '');
+    if (!typed) {
+      let fresh = '';
+      await updateState(service.accountStore, (accounts) => {
+        const current = accounts.codes[email];
+        // A code sent under a minute ago still stands: do not flood the inbox.
+        if (current && now - Date.parse(current.sentAt) < 60_000) return { skipWrite: true };
+        fresh = String(randomInt(0, 1_000_000)).padStart(6, '0');
+        accounts.codes[email] = { hash: codeHash(email, fresh), sentAt: new Date(now).toISOString(), expiresAt: new Date(now + SIGN_IN_CODE_MINUTES * 60_000).toISOString(), tries: 0 };
+        return null;
+      });
+      if (fresh) {
+        const result = await service.mailer.send(email, templates.signInCode({ code: fresh, minutes: SIGN_IN_CODE_MINUTES }));
+        if (result.status !== 'sent') throw wf.clientError(503, 'We could not email your sign-in code. Please try again, or sign in with Microsoft.');
+      }
+      return { codeSent: true, email, minutes: SIGN_IN_CODE_MINUTES };
+    }
+    let outcome = 'none';
+    await updateState(service.accountStore, (accounts) => {
+      const current = accounts.codes[email];
+      if (!current || Date.parse(current.expiresAt) <= now || current.tries >= SIGN_IN_CODE_TRIES) {
+        outcome = 'expired';
+        if (current) delete accounts.codes[email];
+        return current ? null : { skipWrite: true };
+      }
+      if (codeHash(email, typed) === current.hash) {
+        outcome = 'ok';
+        delete accounts.codes[email];
+      } else {
+        outcome = 'wrong';
+        current.tries += 1;
+      }
+      return null;
+    });
+    if (outcome === 'expired') throw wf.clientError(400, 'That code has expired. Press "Send a new code".');
+    if (outcome !== 'ok') throw wf.clientError(400, 'That code is not right. Check the email and try again.');
+    return session({ email, name, via: 'email-code' });
+  }
+
   // Email-only sign-in (owner 2026-11-30): type an email and go in; a new address
-  // gets an account on the spot. Nothing is verified, so super-user addresses
-  // cannot sign in this way (Microsoft only), and these sessions are never super users.
+  // gets an account on the spot. Nothing is verified, so these sessions are never
+  // super users. A super-user address instead gets a one-time code emailed to it
+  // (owner 2026-11-30: Gmail super users had no way in); entering it signs them in verified.
   async function emailLogin(body) {
     const { email, name } = validateEmailSignIn(body, env);
     const { state } = await store.read();
-    if (wf.isSuperuser(state, email, env)) {
-      throw wf.clientError(409, 'This address is a Voice Studio team account. Please sign in with Microsoft.');
-    }
+    if (wf.isSuperuser(state, email, env)) return superuserCodeLogin(email, name, body.code);
     let account = null;
     let created = false;
     await updateState(service.accountStore, (accounts) => {

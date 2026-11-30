@@ -3154,3 +3154,9 @@
   (`StudioApp.jsx`). Checked with a local mock (real studio handler + fixture state) in headless Chromium at
   320/375/768 px, 32 page/state cases, no overflow. client studio tests 50/50, studio build OK. This deploy also
   shipped the FeedbackList Open-button removal above.
+- Super-user sign-in by emailed code (DEPLOYED Lambda + studio client, dev + staging): a super-user address typed
+  into email sign-in was refused (409), so Gmail super users could not sign in. Now it emails a 6-digit code
+  (`lambda/studio/index.js` superuserCodeLogin, `accounts.js` codes, `mailer.js` signInCode); the code step is in
+  `client/src/studio/StudioChrome.jsx` EmailSignIn. `shared/studioSession.js` treats via `email-code` as verified (gateway
+  copy synced). Tests: lambda 508/508 (new code-flow + 5-try lockout tests), gateway 191/191, client studio 50/50,
+  studio build OK; live endpoint answers on both sites. Not yet tried live with a real code email.

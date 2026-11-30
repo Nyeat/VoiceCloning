@@ -193,25 +193,49 @@ function GoogleSignIn({ onSignIn }) {
 }
 
 // Email-only sign-in for normal users (owner 2026-11-30): type an email and go in;
-// a new address gets an account on the spot.
+// a new address gets an account on the spot. Super-user addresses get a one-time
+// code emailed to them, typed in here as a second step.
 function EmailSignIn({ onSignIn }) {
   const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [codeFor, setCodeFor] = useState(null); // { email, minutes } once a code was sent
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const field = 'block h-11 w-full rounded-xl border border-slate-300 px-3.5 text-sm placeholder:text-slate-400 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20';
-  async function submit(event) {
-    event.preventDefault();
+  async function run(fields) {
     setBusy(true);
     setError('');
     try {
-      await onSignIn({ email: email.trim() });
+      const result = await onSignIn(fields);
+      if (result?.codeSent) {
+        setCodeFor({ email: result.email || fields.email, minutes: result.minutes || 10 });
+        setBusy(false);
+      }
     } catch (err) {
       setError(err?.response?.data?.error || err?.message || 'Could not sign in');
       setBusy(false);
     }
   }
+  if (codeFor) {
+    return (
+      <form onSubmit={(event) => { event.preventDefault(); run({ email: codeFor.email, code: code.trim() }); }} className="space-y-2.5">
+        <p className="text-sm text-slate-700 [overflow-wrap:anywhere]">We emailed a 6-digit code to <b>{codeFor.email}</b> (Voice Studio team account). It works for {codeFor.minutes} minutes.</p>
+        <input required inputMode="numeric" autoComplete="one-time-code" pattern="[0-9 ]{6,7}" maxLength={7} aria-label="Sign-in code" placeholder="6-digit code" value={code} onChange={(event) => setCode(event.target.value)} className={cn(field, 'text-center text-lg tracking-[0.3em]')} autoFocus />
+        <button type="submit" disabled={busy} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
+          {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}
+          Sign in
+        </button>
+        <div className="flex flex-wrap justify-between gap-2 text-xs">
+          <button type="button" disabled={busy} onClick={() => run({ email: codeFor.email })} className="font-semibold text-primary hover:underline disabled:opacity-60">Send a new code</button>
+          <button type="button" onClick={() => { setCodeFor(null); setCode(''); setError(''); }} className="text-slate-500 hover:underline">Use another email</button>
+        </div>
+        <p className="text-xs text-slate-500">Not in your inbox? Check spam. A new code can be sent after a minute.</p>
+        {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+      </form>
+    );
+  }
   return (
-    <form onSubmit={submit} className="space-y-2.5">
+    <form onSubmit={(event) => { event.preventDefault(); run({ email: email.trim() }); }} className="space-y-2.5">
       <input required type="email" aria-label="Email" placeholder="Your email" value={email} onChange={(event) => setEmail(event.target.value)} autoComplete="email" className={field} />
       <button type="submit" disabled={busy} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-slate-900 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60">
         {busy && <Loader2 size={16} className="animate-spin" aria-hidden="true" />}

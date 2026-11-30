@@ -14,9 +14,12 @@ export async function createSubmission({ label, name, specialty = '', consent = 
   })).data;
 }
 
-/** Email-only sign-in; an address with no account yet gets one on the spot. */
-export async function emailSignIn({ email, name }) {
-  return (await api.post('/studio/auth/login', { email, ...(name ? { name } : {}) }, { vcsOptionalAuth: true })).data;
+/**
+ * Email-only sign-in; an address with no account yet gets one on the spot.
+ * A super-user address answers { codeSent } instead: call again with the emailed code.
+ */
+export async function emailSignIn({ email, name, code }) {
+  return (await api.post('/studio/auth/login', { email, ...(name ? { name } : {}), ...(code ? { code } : {}) }, { vcsOptionalAuth: true })).data;
 }
 
 /** "Sign in with Google": credential is the Google ID token from Google Identity Services. */
