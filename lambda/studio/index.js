@@ -1105,6 +1105,23 @@ export function createHandler({
           return ok(await recordTestActivity('lastSuperuserTestAt', now), {}, event);
         }
 
+        // Super users share one GPU, which holds one voice at a time. The last
+        // voice a super user picked, so a tester whose voice was switched away
+        // says who switched it (owner 2026-11-30) instead of silently switching back.
+        if (route === 'GET admin/shared-gpu') {
+          const { state } = await store.read();
+          return ok(wf.sharedGpuPickView(state, email), {}, event);
+        }
+        if (route === 'POST admin/shared-gpu') {
+          const voiceName = String(body.voiceName || '').trim();
+          if (!voiceName) throw wf.clientError(400, 'voiceName is required');
+          await updateState(store, (state) => {
+            wf.recordSharedGpuPick(state, { email, voiceName, now });
+            return null;
+          });
+          return ok(wf.sharedGpuPickView((await store.read()).state, email), {}, event);
+        }
+
         if (route === 'POST admin/test-email') {
           const result = await service.mailer.send(email, {
             subject: 'Voice Studio test email',

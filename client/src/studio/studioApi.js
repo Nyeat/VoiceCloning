@@ -108,6 +108,8 @@ export const publishSlots = () => api.post('/studio/admin/slots/publish', {}).th
 export const retryJob = (jobId) => api.post(`/studio/admin/jobs/${enc(jobId)}/retry`, {}).then((res) => res.data);
 export const cancelJob = (jobId, { email = false, notes = '' } = {}) => api.post(`/studio/admin/jobs/${enc(jobId)}/cancel`, { email, notes }).then((res) => res.data);
 export const recordTestActivity = () => api.post('/studio/admin/test-activity', {}).then((res) => res.data);
+export const getSharedGpuPick = () => api.get('/studio/admin/shared-gpu').then((res) => res.data);
+export const recordSharedGpuPick = (voiceName) => api.post('/studio/admin/shared-gpu', { voiceName }).then((res) => res.data);
 export const recordVoiceActivity = (voiceName) => api.post(`/studio/voices/${enc(voiceName)}/activity`, {}).then((res) => res.data);
 export const sendTestEmail = () => api.post('/studio/admin/test-email', {}).then((res) => res.data);
 export const clearCleanupLog = () => api.delete('/studio/admin/cleanup-log').then((res) => res.data);

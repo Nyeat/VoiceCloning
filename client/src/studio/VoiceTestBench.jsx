@@ -21,7 +21,7 @@ import { voiceCapacityWait } from '@/lib/voiceCapacity';
 import GpuWaitDialog from '@/components/GpuWaitDialog.jsx';
 import { prepareSpeechText } from '@/lib/speechText';
 import { buildVoiceProfileId } from '@/lib/voiceIdentity';
-import { recordTestActivity, recordVoiceActivity } from './studioApi.js';
+import { getSharedGpuPick, recordSharedGpuPick, recordTestActivity, recordVoiceActivity } from './studioApi.js';
 import { cn } from '@/lib/utils';
 import PronunciationPanel from './PronunciationPanel.jsx';
 import { Button, Card } from './StudioChrome.jsx';
@@ -46,10 +46,12 @@ function splitSentences(text) {
 // Gets the GPU ready with this voice; polls until it can speak.
 // status: 'checking' | 'starting' | 'ready' | 'error'. capacity: the
 // coordinator's answer (state, startedAt, message). error: why it cannot.
-function useVoiceReady(voiceName) {
+// paused: another super user has the shared GPU on another voice; stop asking
+// (asking would switch it back under them). round: asked again after a pause.
+function useVoiceReady(voiceName, paused = false, round = 0) {
   const [state, setState] = useState({ status: 'checking', capacity: null, error: '' });
   useEffect(() => {
-    if (!voiceName) return undefined;
+    if (!voiceName || paused) return undefined;
     let cancelled = false;
     let timer = null;
     const voiceProfileId = buildVoiceProfileId(voiceName);
@@ -98,8 +100,53 @@ function useVoiceReady(voiceName) {
     setState({ status: 'checking', capacity: null, error: '' });
     check();
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [voiceName]);
+  }, [voiceName, paused, round]);
   return state;
+}
+
+const SHARED_GPU_POLL_MS = 15_000;
+
+// Super users share one GPU that holds one voice at a time (owner 2026-11-30):
+// when another super user picks a different voice, this tester says who did and
+// waits for "Switch back" instead of silently taking the GPU back from them.
+// takenBy: { who, voiceName, at } or null. switchedBy: the pick being switched back from.
+function useSharedGpu(voice, enabled) {
+  const [pick, setPick] = useState(null);
+  const [round, setRound] = useState(0);
+  const [switchedBy, setSwitchedBy] = useState(null);
+  useEffect(() => {
+    if (!enabled || !voice) return undefined;
+    let cancelled = false;
+    recordSharedGpuPick(voice).then((data) => { if (!cancelled) setPick(data?.pick || null); }).catch(() => {});
+    const id = window.setInterval(() => {
+      getSharedGpuPick().then((data) => { if (!cancelled) setPick(data?.pick || null); }).catch(() => {});
+    }, SHARED_GPU_POLL_MS);
+    return () => { cancelled = true; window.clearInterval(id); };
+  }, [enabled, voice, round]);
+  const takenBy = enabled && pick && !pick.byMe && pick.voiceName !== voice ? pick : null;
+  function switchBack() {
+    setSwitchedBy(takenBy);
+    setPick(null);
+    setRound((value) => value + 1);
+  }
+  return { takenBy, switchedBy, setSwitchedBy, switchBack, round };
+}
+
+function formatClock(value) {
+  return new Intl.DateTimeFormat('en-SG', { timeZone: 'Asia/Singapore', hour: 'numeric', minute: '2-digit' }).format(new Date(value));
+}
+
+function SharedGpuTakenCard({ takenBy, voiceLabel, otherLabel, onSwitchBack }) {
+  return (
+    <Card className="border-amber-200 p-8 text-center sm:p-12">
+      <h2 className="text-xl font-semibold text-slate-900">Switched by another super user</h2>
+      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-600">
+        <b>{takenBy.who}</b> switched the shared super-user GPU to <b>{otherLabel}</b> at {formatClock(takenBy.at)} SGT.
+        Super users share one GPU, which holds one voice at a time. Switching back takes about 1–2 minutes and moves it away from them.
+      </p>
+      <Button variant="dark" className="mt-5" onClick={onSwitchBack}>Switch back to {voiceLabel}</Button>
+    </Card>
+  );
 }
 
 const BOOT_MINUTES = 15;
@@ -621,9 +668,18 @@ export default function VoiceTestBench({
   const voice = voiceNames.includes(requested) ? requested : voiceNames[0] || '';
   const [tab, setTab] = useState('chat');
   const [pick, setPick] = useState(null);
-  const gpu = useVoiceReady(voice);
-  const wait = useVoiceWait(voice, gpu);
-  const ready = gpu.status === 'ready';
+  const shared = useSharedGpu(voice, audience === 'superuser');
+  const gpu = useVoiceReady(voice, Boolean(shared.takenBy), shared.round);
+  const baseWait = useVoiceWait(voice, gpu);
+  // Switching back after another super user took the GPU: say why it is switching.
+  const wait = baseWait && shared.switchedBy && baseWait.state !== 'STARTING' ? {
+    ...baseWait,
+    title: `Switching back to ${voiceLabels[voice] || voice}`,
+    message: `${shared.switchedBy.who} (another super user) had switched the shared GPU to ${voiceLabels[shared.switchedBy.voiceName] || shared.switchedBy.voiceName}. Switching it back to your voice now.`,
+  } : baseWait;
+  const ready = gpu.status === 'ready' && !shared.takenBy;
+  const { setSwitchedBy } = shared;
+  useEffect(() => { if (gpu.status === 'ready') setSwitchedBy(null); }, [gpu.status, setSwitchedBy]);
   // From this page's own check, or from the slot's warm-up (which already gave up).
   const failed = gpu.status === 'failed' || slotWarm?.state === 'VOICE_FAILED';
   useEffect(() => {
@@ -653,8 +709,8 @@ export default function VoiceTestBench({
           )}
         </label>
         <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold', ready ? 'bg-emerald-50 text-emerald-700' : gpu.status === 'error' || failed ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800')}>
-          {ready ? <CheckCircle2 size={13} /> : gpu.status === 'error' || failed ? null : <Loader2 size={13} className="animate-spin" />}
-          {ready ? 'Ready' : failed ? (audience === 'lecturer' ? 'Could not load your voice' : 'Voice not loaded') : gpu.status === 'error' ? 'This voice cannot be used' : audience === 'lecturer' ? 'Getting your voice ready' : (gpu.capacity?.state === 'STARTING' ? 'Starting a GPU with this voice' : 'Getting this voice ready')}
+          {ready ? <CheckCircle2 size={13} /> : gpu.status === 'error' || failed || shared.takenBy ? null : <Loader2 size={13} className="animate-spin" />}
+          {shared.takenBy ? 'Switched by another super user' : ready ? 'Ready' : failed ? (audience === 'lecturer' ? 'Could not load your voice' : 'Voice not loaded') : gpu.status === 'error' ? 'This voice cannot be used' : audience === 'lecturer' ? 'Getting your voice ready' : (gpu.capacity?.state === 'STARTING' ? 'Starting a GPU with this voice' : 'Getting this voice ready')}
         </span>
         <div className="flex w-full gap-1 rounded-lg bg-slate-100 p-1 sm:ml-auto sm:w-auto" role="tablist" aria-label="How to test">
           {[['chat', 'Chat', MessageCircle], ['read', 'Read aloud', Volume2]].map(([value, label, Icon]) => (
@@ -666,10 +722,17 @@ export default function VoiceTestBench({
         </div>
       </Card>
       {/* The cold-start popup, for everyone: shown while this person's GPU starts or switches. */}
-      <GpuWaitDialog wait={wait} />
+      <GpuWaitDialog wait={shared.takenBy ? null : wait} />
       {gpu.status === 'error' && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{gpu.error}</p>}
       {gpu.status !== 'error' && gpu.error && audience === 'superuser' && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Still trying: {gpu.error}</p>}
-      {failed ? <VoiceFailedCard gpu={gpu} slotWarm={slotWarm} audience={audience} /> : audience === 'lecturer' && !ready ? <WarmingCard gpu={gpu} slotWarm={slotWarm} /> : (
+      {shared.takenBy ? (
+        <SharedGpuTakenCard
+          takenBy={shared.takenBy}
+          voiceLabel={voiceLabels[voice] || voice}
+          otherLabel={voiceLabels[shared.takenBy.voiceName] || shared.takenBy.voiceName}
+          onSwitchBack={shared.switchBack}
+        />
+      ) : failed ? <VoiceFailedCard gpu={gpu} slotWarm={slotWarm} audience={audience} /> : audience === 'lecturer' && !ready ? <WarmingCard gpu={gpu} slotWarm={slotWarm} /> : (
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* A bounded height so the chat scrolls inside and its input stays on screen. */}
         <Card className="flex h-[72dvh] min-h-[440px] max-h-[760px] min-w-0 flex-col overflow-hidden xl:h-[680px]">

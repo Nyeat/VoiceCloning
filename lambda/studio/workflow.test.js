@@ -205,7 +205,7 @@ test('a lecturer tests their approved voices on their own GPU, in their slot or 
   assert.equal(asA('a', T0).slot.id, 's1');
   assert.equal(asA('a', T0 + 61 * MIN).reason, 'in-slot');
   assert.equal(asA('a_2', T0 + 61 * MIN).allowed, true);
-  assert.equal(asA('a', T0 + 90 * MIN).reason, 'on-demand', 'after the slot: still on demand');
+  assert.deepEqual([asA('a', T0 + 90 * MIN).allowed, asA('a', T0 + 90 * MIN).reason], [false, 'slots-over'], 'after the last slot: closed (owner 2026-11-30)');
   assert.equal(wf.voiceAccess(state, { email: 'b@ntu.edu.sg', voiceName: 'a', now: T0 + 61 * MIN, superuser: false }).allowed, false);
   assert.equal(wf.voiceAccess(state, { email: 'su@ntu.edu.sg', voiceName: 'other', now: T0 + 61 * MIN, superuser: true }).allowed, true);
   assert.equal(wf.gpuDemand(state, T0 + 31 * MIN), 'slot', 'GPU is wanted 30 min early');
@@ -215,7 +215,7 @@ test('a lecturer tests their approved voices on their own GPU, in their slot or 
   // Feedback is recorded but never closes testing (owner 2026-11-27).
   wf.addFeedback(a, { email: 'a@ntu.edu.sg', rating: 4, now: T0 + 70 * MIN });
   assert.equal(asA('a', T0 + 71 * MIN).reason, 'in-slot');
-  assert.equal(asA('a', T0 + 90 * MIN).reason, 'on-demand');
+  assert.equal(asA('a', T0 + 90 * MIN).reason, 'slots-over');
   assert.equal(asA('a_2', T0 + 71 * MIN).allowed, true);
   assert.equal(wf.lecturerJob(a, null).testingClosedAt, new Date(T0 + 70 * MIN).toISOString());
 });
@@ -508,7 +508,10 @@ test('feedback never ends a slot or closes testing, before, during or after slot
   assert.equal(asNat(T0 + 120 * MIN), 'on-demand', 'between slots');
   assert.equal(wf.gpuHolds(state, T0 + 280 * MIN)[0]?.slot.id, 's2', 'the next slot still warms');
   assert.equal(asNat(T0 + 310 * MIN), 'in-slot');
-  assert.equal(asNat(T0 + 400 * MIN), 'on-demand', 'after the last slot');
+  assert.equal(asNat(T0 + 400 * MIN), 'slots-over', 'after the last slot');
+  wf.addSlot(state, { id: 's3', start: new Date(T0 + 500 * MIN).toISOString(), end: new Date(T0 + 560 * MIN).toISOString(), assigneeEmail: 'nat@ntu.edu.sg', now: T0 + 400 * MIN });
+  wf.publishSlots(state, T0 + 400 * MIN);
+  assert.equal(asNat(T0 + 410 * MIN), 'on-demand', 'a new test slot reopens testing before it');
 });
 
 test('withdraw takes the voice off the line and its test slots, keeps recording sessions, reopens recording', () => {
@@ -556,4 +559,16 @@ test('reset a finished person: nothing withdrawn, recording opens, a new set is 
   const busy = job(state, 'b1', 'b@ntu.edu.sg', 0);
   busy.status = 'review';
   assert.throws(() => wf.resetPerson(state, 'b@ntu.edu.sg'), /withdraw it instead/u);
+});
+
+test('shared super-user GPU: the last pick says who switched it (owner 2026-11-30)', () => {
+  const state = wf.emptyState();
+  state.superusers.push({ email: 'amy@ntu.edu.sg', name: 'Amy' }, { email: 'ben@ntu.edu.sg', name: '' });
+  assert.deepEqual(wf.sharedGpuPickView(state, 'amy@ntu.edu.sg'), { pick: null });
+  wf.recordSharedGpuPick(state, { email: 'amy@ntu.edu.sg', voiceName: 'x', now: T0 });
+  assert.equal(wf.sharedGpuPickView(state, 'AMY@ntu.edu.sg').pick.byMe, true);
+  wf.recordSharedGpuPick(state, { email: 'ben@ntu.edu.sg', voiceName: 'y', now: T0 + MIN });
+  assert.deepEqual(wf.sharedGpuPickView(state, 'amy@ntu.edu.sg').pick, { voiceName: 'y', at: new Date(T0 + MIN).toISOString(), byMe: false, who: 'ben@ntu.edu.sg' });
+  wf.recordSharedGpuPick(state, { email: 'amy@ntu.edu.sg', voiceName: 'x', now: T0 + 2 * MIN });
+  assert.equal(wf.sharedGpuPickView(state, 'ben@ntu.edu.sg').pick.who, 'Amy');
 });

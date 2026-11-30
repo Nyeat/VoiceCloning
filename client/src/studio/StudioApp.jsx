@@ -1397,8 +1397,14 @@ function LecturerHome({ me: initialMe, refresh }) {
   const [me, setMe] = useState(initialMe);
   useEffect(() => setMe(initialMe), [initialMe]);
   const ready = me.jobs.filter((job) => job.status === 'ready');
-  // Feedback never closes testing (owner 2026-11-27): every ready voice stays testable.
+  // Feedback never closes testing (owner 2026-11-27); the end of their last test
+  // slot does (owner 2026-11-30, server voiceAccess 'slots-over'). Feedback stays
+  // open for every ready voice.
   const testable = ready.filter((job) => job.voiceName);
+  const accessOf = Object.fromEntries((me.voices || []).map((voice) => [voice.voiceName, voice.access]));
+  const openToTest = testable.filter((job) => accessOf[job.voiceName]?.allowed !== false);
+  const slotsOver = testable.length > 0 && openToTest.length === 0
+    && testable.some((job) => accessOf[job.voiceName]?.reason === 'slots-over');
   const submitted = me.jobs.filter((job) => !['uploading', 'cancelled'].includes(job.status));
   // Sets still on their way; once every one is tested, the newest shows "session finished".
   const finished = (job) => job.status === 'ready' && Boolean(job.testingClosedAt);
@@ -1413,7 +1419,7 @@ function LecturerHome({ me: initialMe, refresh }) {
   const feedbackTarget = testable.find((job) => job.id === feedbackJob) || testable[0];
   // Outside a slot the GPU starts only when they ask (a cold start just for them).
   const [testNow, setTestNow] = useState(false);
-  const testing = testable.length > 0 && (Boolean(slot) || testNow);
+  const testing = openToTest.length > 0 && (Boolean(slot) || testNow);
 
   // Re-read at test-slot boundaries so testing unlocks and locks on time.
   useEffect(() => {
@@ -1447,7 +1453,7 @@ function LecturerHome({ me: initialMe, refresh }) {
           <p className="text-base font-semibold sm:text-lg">{slot ? `Your test time — until ${formatSgt(slot.end, { withDate: false })} SGT` : 'Test your voice'}</p>
           <p className="text-sm text-white/85">Paste some text to hear it read in your voice, or chat with it. Fix any word it says wrongly in the Pronunciation panel. Send your feedback below whenever you like — you can keep testing after it.</p>
         </div>
-        <TestBench voiceNames={testable.map((job) => job.voiceName)} canApply audience="lecturer" slotWarm={slot?.warm || null} />
+        <TestBench voiceNames={openToTest.map((job) => job.voiceName)} canApply audience="lecturer" slotWarm={slot?.warm || null} />
         {feedbackTarget && (
           <div className="space-y-2">
             {testable.length > 1 && (
@@ -1475,7 +1481,7 @@ function LecturerHome({ me: initialMe, refresh }) {
           <div className="space-y-2">
             <Card className="p-4 sm:p-5">
               <p className="font-semibold text-slate-900">Your test time is over</p>
-              <p className="text-sm text-slate-600">Please tell us how your voice sounded. You can keep testing after you send it.</p>
+              <p className="text-sm text-slate-600">Please tell us how your voice sounded.</p>
             </Card>
             {testable.length > 1 && (
               <select value={feedbackTarget.id} onChange={(event) => setFeedbackJob(event.target.value)} className="h-10 w-full max-w-full rounded-lg border border-slate-300 bg-white px-2 text-sm sm:w-auto" aria-label="Feedback for which voice">
@@ -1485,7 +1491,13 @@ function LecturerHome({ me: initialMe, refresh }) {
             <FeedbackForm key={feedbackTarget.id} job={feedbackTarget} onSent={(view) => { if (view?.jobs) setMe(view); }} />
           </div>
         )}
-        {testable.length > 0 && (
+        {slotsOver && (
+          <Card className="p-4 sm:p-5">
+            <p className="font-semibold text-slate-900">Testing is closed</p>
+            <p className="text-sm text-slate-600">Your test times are over, so your voice cannot be tested any more. To test it again, ask the Voice Studio team for another test time.</p>
+          </Card>
+        )}
+        {openToTest.length > 0 && (
           <Card className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
             <div className="min-w-0 flex-1 basis-64">
               <p className="font-semibold text-slate-900">{testSlot ? 'Want to try it before your test time?' : 'Want to test it now?'}</p>
