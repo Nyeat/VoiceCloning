@@ -7,7 +7,7 @@
 // pile of fragments.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Maximize2, Mic, Minimize2, Pause, Play, ShieldCheck, Square,
+  ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Download, Loader2, Maximize2, Mic, Minimize2, Pause, Play, ShieldCheck, Square,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -17,6 +17,7 @@ import {
 const MIC_KEY = 'vs-studio-mic';
 import { Button, Card, Notice, formatDuration } from './StudioChrome.jsx';
 import { highlightParts, knownTextOf } from './specialtyTerms.js';
+import { saveScript } from './scriptExport.js';
 
 function LevelMeter({ level }) {
   const percent = Math.min(100, Math.round(level * 140));
@@ -53,6 +54,27 @@ function Paragraph({ text, terms }) {
  * onLiveChange(live): true while recording or paused (the parent locks the part switch).
  * next: { label, onClick } offered once a take is saved ("Continue to Part 2").
  */
+// Save the script being read as a text file, Word document or PDF (owner 2026-12-02).
+function SaveScriptMenu({ script, title }) {
+  const menuRef = useRef(null);
+  const pick = (format) => {
+    saveScript(script, title, format);
+    if (menuRef.current) menuRef.current.open = false;
+  };
+  return (
+    <details ref={menuRef} className="relative">
+      <summary className="flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-slate-700 hover:bg-slate-100 [&::-webkit-details-marker]:hidden" title="Save this script">
+        <Download size={15} aria-hidden="true" /><span className="hidden sm:inline">Save script</span><span className="sr-only sm:hidden">Save script</span>
+      </summary>
+      <div className="absolute right-0 z-30 mt-1 w-44 rounded-xl border border-slate-200 bg-white p-1 shadow-lg">
+        {[['txt', 'Text file (.txt)'], ['doc', 'Word (.doc)'], ['pdf', 'PDF (print → Save as PDF)']].map(([format, label]) => (
+          <button key={format} type="button" onClick={() => pick(format)} className="block w-full rounded-lg px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-100">{label}</button>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 export function ScriptReader({
   script, totalMinutes, partLabel, take, withKnownText = false, active = true,
   onTake, onLiveChange = null, disabled, onNeedConsent = null, next = null, headerAction = null,
@@ -289,6 +311,7 @@ export function ScriptReader({
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
           {!live && headerAction}
+          {!live && <SaveScriptMenu script={script} title={partLabel} />}
           <Button variant="ghost" size="sm" onClick={() => setFontSize((size) => Math.max(16, size - 2))} aria-label="Smaller text">A−</Button>
           <Button variant="ghost" size="sm" onClick={() => setFontSize((size) => Math.min(fullScreen ? 44 : 30, size + 2))} aria-label="Larger text">A+</Button>
           {fullScreen && (
