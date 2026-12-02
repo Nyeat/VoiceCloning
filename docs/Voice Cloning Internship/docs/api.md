@@ -205,14 +205,14 @@ Notes:
 
 Signed-in (any Microsoft account on the studio site). Lecturer routes: `GET me` (jobs + ETA, recording sessions,
 recording access, test slot), `POST submissions` (needs consent + an open recording session),
-`POST submissions/:id/presign|submit|cancel|feedback` (feedback: rating, likeness, issues[], words, comment),
+`POST submissions/:id/presign|submit|cancel|feedback` (submit `knownText` { key: text }: Part 1/2 takes + uploads' pasted script -> `known-text.json`) (feedback: rating, likeness, issues[], words, comment),
 `POST slots/:id/claim|release|move` (recording sessions; one per person, move = change), unauthenticated
 `POST auth/register|login` (email + password -> `{ token }`, sent as X-VCS-Entra-Token; super users exempt from consent),
 `GET voices/:voice/access`, `GET|POST|DELETE voices/:voice/pronunciations`, `POST voices/:voice/pronunciations/apply`.
 Super users (`admin/...`): `GET overview`, `POST tick`, `POST jobs/:id/review|retry|cancel|request-recordings`,
 `POST slots` (kind recording|test), `PUT|DELETE slots/:id`, `POST slots/publish`, `POST|PUT|DELETE superusers[/:email]`.
 `POST admin/jobs/:id/new-audio` { files[] } -> `{ uploads, voiceName }` (fresh dataset folder = next voice name; set in
-review|approved|scheduled|failed), then `POST admin/jobs/:id/new-audio/submit` { keys, seconds, reasons[], notes, overrides }
+review|approved|scheduled|failed), then `POST admin/jobs/:id/new-audio/submit` { keys, seconds, reasons[], notes, overrides, knownText? }
 (>= 10 min) -> set back to queued, attempt+1, retrain email; older recordings and voices kept.
 `/voice-profile/mine?scope=studio` lists the voices the caller may use right now.
 `GET me` also returns `voices[]` = { voiceName, label, access: { allowed, reason } } for every approved voice of theirs

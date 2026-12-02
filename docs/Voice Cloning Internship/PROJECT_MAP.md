@@ -41,7 +41,7 @@
 - `src/lib/pronunciationCsv.js` — Pronunciation dictionary CSV import/export.
 - `vite.config.js` — dev server + proxy rules. `src/auth/tokenExpiry.js` — refresh expiring ID tokens.
 - `client/src/studio/` + `lambda/studio/` — Voice Studio (build `studio`; `record` forwards): /api/studio; rules `workflow.js` (gpuHold, reminders, fixtures);
-  tester `VoiceTestBench.jsx`; sign-in: email only `index.js` emailLogin + `accounts.js`, Google (hidden) `googleToken.js`, sessions `shared/studioSession.js`; per-person GPU `shared/studioGpuGuard.js`; email pass `scripts/set-email-password.ps1`.
+  tester `VoiceTestBench.jsx`; scripts: `ScriptReader.jsx` (save `scriptExport.js`), upload script choice `uploadScript.js`; sign-in: email only `index.js` emailLogin + `accounts.js`, Google (hidden) `googleToken.js`, sessions `shared/studioSession.js`; per-person GPU `shared/studioGpuGuard.js`; email pass `scripts/set-email-password.ps1`.
 - `lambda/shared/voiceLabels.js` — saved voice names, returned as `labels` by /api/models for every voice picker.
 ## Lambda REST Backend (`lambda/`)
 
