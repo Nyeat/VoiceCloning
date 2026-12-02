@@ -3286,8 +3286,8 @@
   (~3,800-word) reading labels in seconds. 16/16. Client studio 55/55, studio build OK. DEPLOYED studio site dev + staging.
 
 ## 2026-12-02 (late) — Uploaded files must say what was read
-- Every uploaded file (record page + Retrain on new audio) needs a choice before submit: Part 1 script, Part 2 script
-  (record page, once built), paste the script, or "No script — let AI write it" (Whisper only; nothing matched against
-  Parts 1/2, so unrelated audio is never labelled with them). Replaces the optional "Add script" box.
+- Every uploaded file (record page + Retrain on new audio) needs a choice before submit: paste the script read, or
+  "No script — let AI write it" (Whisper only). Recorded takes use their part's script automatically, never asked.
+  Uploads never borrow the built-in Part 1/2 text (owner correction, same day). Replaces the optional "Add script" box.
 - New client/src/studio/uploadScript.js (+ test): choices, resolveKnownText, uploadsMissingScript.
 - Tests: client studio 57/57, studio build OK. NOT DEPLOYED: pasted AWS session token expired; needs fresh creds.

@@ -20,8 +20,6 @@ import { cn } from '@/lib/utils';
 import { getMyVoiceProfiles } from '@/services/api';
 import VoiceTestBench from './VoiceTestBench.jsx';
 import { RecordWorkspace, audioDuration } from './RecordApp.jsx';
-import { RECORDING_SCRIPT } from './recordingScript.js';
-import { knownTextOf } from './specialtyTerms.js';
 import { resolveKnownText, uploadScriptChoices, uploadsMissingScript } from './uploadScript.js';
 import { TrainingSettings, trainingSettingsPayload } from './TrainingSettings.jsx';
 import { FaqList, FaqPage } from './ConsentAndFaq.jsx';
@@ -199,8 +197,7 @@ function NewAudioForm({ job, reasons, onAction }) {
 
   async function send() {
     setProgress(0);
-    const partOne = knownTextOf(RECORDING_SCRIPT, new Set(RECORDING_SCRIPT.map((item) => item.id)));
-    const withScripts = items.map((item) => ({ ...item, knownText: resolveKnownText(item, { partOne }) }));
+    const withScripts = items.map((item) => ({ ...item, knownText: resolveKnownText(item) }));
     const done = await onAction(() => retrainWithNewAudio(job.id, withScripts, {
       reasons: picked, notes, overrides: trainingSettingsPayload(effective), onProgress: setProgress,
     }));
@@ -267,7 +264,7 @@ function NewAudioForm({ job, reasons, onAction }) {
           </details>
           <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="Notes (optional, kept in History)" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           {['approved', 'scheduled'].includes(job.status) && <Notice tone="warn" className="text-xs">The set goes back to training, then Quality check. Approve the new version before {who(job)}'s next test slot.</Notice>}
-          {missingScripts > 0 && <p className="text-xs text-amber-700">Say what was read in {missingScripts} file{missingScripts === 1 ? '' : 's'}. No script? Choose “let AI write it”.</p>}
+          {missingScripts > 0 && <p className="text-xs text-amber-700">For {missingScripts} file{missingScripts === 1 ? '' : 's'}: paste the script that was read, or choose “let AI write it”.</p>}
           <Button variant="dark" disabled={!enough || missingScripts > 0 || progress !== null} onClick={send}>
             {progress !== null ? `Uploading ${Math.round(progress * 100)}%` : 'Upload and retrain'}
           </Button>
