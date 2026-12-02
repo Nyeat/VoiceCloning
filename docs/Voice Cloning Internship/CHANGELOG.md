@@ -3290,9 +3290,9 @@
   "No script — let AI write it" (Whisper only). Recorded takes use their part's script automatically, never asked.
   Uploads never borrow the built-in Part 1/2 text (owner correction, same day). Replaces the optional "Add script" box.
 - New client/src/studio/uploadScript.js (+ test): choices, resolveKnownText, uploadsMissingScript.
-- Tests: client studio 57/57, studio build OK. NOT DEPLOYED: pasted AWS session token expired; needs fresh creds.
+- Tests: client studio 57/57, studio build OK. DEPLOYED studio site dev + staging (bdb4adf).
 
 ## 2026-12-02 (late) — Save the reading script
 - ScriptReader header "Save script" (Part 1 and Part 2, hidden while recording): .txt, Word .doc (HTML), or PDF via the
   browser print dialog. New client/src/studio/scriptExport.js (+ test); no new dependencies.
-- Tests: client studio 59/59, studio build OK. NOT DEPLOYED (creds expired); downloads/print not tried in a browser.
+- Tests: client studio 59/59, studio build OK. DEPLOYED studio site dev + staging (bdb4adf); downloads/print not tried in a browser.
