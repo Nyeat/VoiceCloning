@@ -618,8 +618,10 @@ export function createHandler({
       jobs,
       queueLength: wf.orderQueue(state.jobs.filter((job) => !job.fixture)).length + (state.jobs.some((job) => job.status === 'training' && !job.fixture) ? 1 : 0),
       trainingMinutes: wf.trainingMinutes(state, env),
+      // Every voice of theirs, newest first (earlier runs too), with its name.
       voices: wf.visibleVoices(state, { email, superuser: false }).map((voiceName) => ({
         voiceName,
+        label: state.jobs.find((job) => job.approvedExpName === voiceName)?.label || '',
         access: wf.voiceAccess(state, { email, voiceName, now, superuser: false }),
       })),
       // Whether recording is open now (sessions never change it).
@@ -633,10 +635,9 @@ export function createHandler({
         const slot = wf.lastTestedSlotFor(state, email, now);
         return slot ? { id: slot.id, start: slot.start, end: slot.end, completedAt: slot.completedAt || null } : null;
       })(),
-      activeSlot: (() => {
-        const active = wf.currentSlot(state, now);
-        return active && wf.sameNtuPerson(active.assigneeEmail, email) ? active : null;
-      })(),
+      // Their own slot running now. Not wf.currentSlot: that is the first slot of
+      // anyone at this time, so a second person sharing the time got none.
+      activeSlot: wf.activeSlotFor(state, email, now),
       // Their voice could not be loaded on a GPU: the page says so (and that the
       // team has been told) instead of offering a test that cannot work.
       voiceFailed: (() => {
@@ -678,7 +679,8 @@ export function createHandler({
     return {
       jobs: state.jobs
         .filter((job) => job.status !== 'uploading' || now - Date.parse(job.createdAt) < 24 * 3600_000)
-        .map((job) => ({ ...wf.publicJob(job, estimates.get(job.id)), testSlot: wf.latestTestSlotFor(state, job.ownerEmail, job.createdAt) }))
+        .map((job) => ({ ...wf.publicJob(job, estimates.get(job.id)), testSlot: wf.latestTestSlotFor(state, job.ownerEmail, job.createdAt),
+          canReset: !job.recordingReopened && ['approved', 'scheduled'].includes(job.status) && wf.runFinished(state, job.ownerEmail, now) }))
         .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
       queue: wf.orderQueue(state.jobs).map((job) => job.id),
       slots: state.slots
@@ -800,10 +802,11 @@ export function createHandler({
           if (!superuser && wf.hasSubmittedVoice(state, email)) {
             throw wf.clientError(409, 'Your recordings are already submitted. We email you as your voice moves along.');
           }
-          // One voice, one run per person (owner 2026-11-24): a super user cannot start a
-          // second voice for someone whose run is not finished and reset.
-          if (forEmail && wf.hasSubmittedVoice(state, owner)) {
-            throw wf.clientError(409, `${body.forName || owner} already has a voice on the line. When it is finished, Reset them for another voice (or Withdraw it).`);
+          // One voice, one run per person (owner 2026-11-24). A finished run (approved,
+          // test slots over) is reset when the new set is sent (owner 2026-11-30);
+          // one still in progress refuses a second voice.
+          if (forEmail && wf.hasSubmittedVoice(state, owner) && !wf.runFinished(state, owner, now)) {
+            throw wf.clientError(409, `${body.forName || owner} already has a voice on the line (training, quality check, or a test slot still to come). Wait until it is finished, or Withdraw it.`);
           }
           const open = state.jobs.filter((job) => wf.sameNtuPerson(job.ownerEmail, owner) && ['uploading', 'queued'].includes(job.status));
           if (open.length >= 5) throw wf.clientError(429, `${forEmail || 'You'} already ${forEmail ? 'has' : 'have'} 5 recording sets waiting. Please wait for them to train.`);
@@ -869,7 +872,14 @@ export function createHandler({
           // Two sets started side by side: only one may go on the line (a super user's own reference sets are exempt).
           const ownReference = superuserOf(state, email, passwordAccount) && !sending.submittedBy;
           if (!ownReference && wf.hasSubmittedVoice(state, sending.ownerEmail, sending.id)) {
-            throw wf.clientError(409, 'This person already has a voice on the line. When it is finished, Reset them for another voice (or Withdraw it).');
+            // A super user's upload for someone whose run is finished starts their new
+            // voice: the old run is reset here, so their page and the line follow the
+            // new set (training, quality check, test slot). Otherwise refused.
+            if (!sending.submittedBy || !wf.runFinished(state, sending.ownerEmail, now)) {
+              throw wf.clientError(409, 'This person already has a voice on the line (training, quality check, or a test slot still to come). Wait until it is finished, or Withdraw it.');
+            }
+            const { reset } = wf.resetPerson(state, sending.ownerEmail, now);
+            for (const item of reset) wf.logCleanup(state, { actor: email, action: 'reset', job: item, from: item.status, note: 'new voice uploaded for them', now });
           }
           wf.submitJob(sending, { files, now });
           sending.totalSeconds = Math.round(totalSeconds);
@@ -1236,6 +1246,23 @@ export function createHandler({
           return ok(await recordTestActivity('lastSuperuserTestAt', now), {}, event);
         }
 
+        // Super users share one GPU, which holds one voice at a time. The last
+        // voice a super user picked, so a tester whose voice was switched away
+        // says who switched it (owner 2026-11-30) instead of silently switching back.
+        if (route === 'GET admin/shared-gpu') {
+          const { state } = await store.read();
+          return ok(wf.sharedGpuPickView(state, email), {}, event);
+        }
+        if (route === 'POST admin/shared-gpu') {
+          const voiceName = String(body.voiceName || '').trim();
+          if (!voiceName) throw wf.clientError(400, 'voiceName is required');
+          await updateState(store, (state) => {
+            wf.recordSharedGpuPick(state, { email, voiceName, now });
+            return null;
+          });
+          return ok(wf.sharedGpuPickView((await store.read()).state, email), {}, event);
+        }
+
         if (route === 'POST admin/test-email') {
           const result = await service.mailer.send(email, {
             subject: 'Voice Studio test email',
@@ -1283,7 +1310,7 @@ export function createHandler({
           const { result } = await updateState(store, (state) => {
             const job = wf.findJob(state, parts[2]);
             if (!job) throw wf.clientError(404, 'Job not found');
-            const { reset } = wf.resetPerson(state, job.ownerEmail);
+            const { reset } = wf.resetPerson(state, job.ownerEmail, now);
             for (const item of reset) wf.logCleanup(state, { actor: email, action: 'reset', job: item, from: item.status, note: 'new run for another voice', now });
             return { jobId: job.id, ownerEmail: job.ownerEmail };
           });

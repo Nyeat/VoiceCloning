@@ -633,7 +633,7 @@ export function cleanupRecords(state, now = Date.now()) {
       id: job.id, ownerEmail: job.ownerEmail, ownerName: job.ownerName, label: job.label, status: job.status,
       createdAt: job.createdAt, lastAt: lastAt ? iso(lastAt) : null, idleDays, stale, files: (job.files || []).length,
       // Finished run (approved and tested) not reset yet: Clean up offers "Reset for a new voice".
-      canReset: ['approved', 'scheduled'].includes(job.status) && Boolean(job.testingClosedAt) && !job.recordingReopened,
+      canReset: !job.recordingReopened && ['approved', 'scheduled'].includes(job.status) && runFinished(state, job.ownerEmail, now),
       reset: Boolean(job.recordingReopened),
       // Withdraw is for a run still in progress (e.g. training keeps failing), not
       // a finished one (Reset) and not while it is on the GPU.
@@ -1236,6 +1236,11 @@ export function publishSlots(state, now, onlyId = '') {
   return toNotify;
 }
 
+/** This person's own test slot running now (several people may share a time). */
+export function activeSlotFor(state, email, now) {
+  return slotsHoldingGpu(state.slots, now).find((slot) => sameNtuPerson(slot.assigneeEmail, email)) || null;
+}
+
 export function currentSlot(state, now) {
   return activeSlotAt(state.slots, now);
 }
@@ -1325,15 +1330,32 @@ export function withdrawPerson(state, email, now) {
  * finished voices stay testable from Quality check. Their recording page opens
  * again and their page no longer shows the old run.
  */
-export function resetPerson(state, email) {
-  const mine = state.jobs.filter((job) => sameNtuPerson(job.ownerEmail, email) && job.status !== 'cancelled' && !job.recordingReopened);
+export function resetPerson(state, email, now = Date.now()) {
+  const mine = currentRunOf(state, email);
   if (!mine.length) throw clientError(409, 'Nothing to reset: they can already record');
-  // Only when nothing of theirs is anywhere on the line: approved AND tested (feedback sent).
-  if (mine.some((job) => !['approved', 'scheduled'].includes(job.status) || !job.testingClosedAt)) {
-    throw clientError(409, 'Their voice is still on the line (not approved and tested yet); withdraw it instead');
+  // Only when nothing of theirs is anywhere on the line (runFinished).
+  if (!runFinished(state, email, now)) {
+    throw clientError(409, 'Their voice is still on the line (training, quality check, or a test slot still to come); withdraw it instead');
   }
   for (const job of mine) job.recordingReopened = true;
   return { reset: mine };
+}
+
+function currentRunOf(state, email) {
+  // Sets on the line: not withdrawn, not reset, and sent (an unsent upload is not on it).
+  return state.jobs.filter((job) => sameNtuPerson(job.ownerEmail, email) && !['cancelled', 'uploading'].includes(job.status) && !job.recordingReopened);
+}
+
+/**
+ * Their run is over (owner 2026-11-30): every set approved, no test slot still
+ * to come, and each voice tested (a test slot of it is over, or feedback sent).
+ * Only then may it be reset, by hand or by uploading a new voice for them.
+ */
+export function runFinished(state, email, now = Date.now()) {
+  const mine = currentRunOf(state, email);
+  if (!mine.length || mine.some((job) => !['approved', 'scheduled'].includes(job.status))) return false;
+  if (upcomingSlotFor(state, email, now, 'test')) return false;
+  return mine.every((job) => job.testingClosedAt) || testSlotsOverFor(state, email, now);
 }
 
 export function hasSubmittedVoice(state, email, exceptId = '') {
@@ -1396,18 +1418,31 @@ export function slotsToRemind(state, now) {
     && now < ms(slot.start));
 }
 
-function approvedVoicesOf(state, email) {
+// Every approved voice of theirs, earlier (reset) runs too (owner 2026-11-30:
+// they test and switch between all their voices), newest approval first.
+function approvedJobsOf(state, email) {
   return state.jobs
     .filter((job) => sameNtuPerson(job.ownerEmail, email) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName)
-    .map((job) => job.approvedExpName);
+    .sort((a, b) => lastApprovalAt(b) - lastApprovalAt(a));
+}
+
+function approvedVoicesOf(state, email) {
+  return approvedJobsOf(state, email).map((job) => job.approvedExpName);
+}
+
+function lastApprovalAt(job) {
+  const approvals = (job.reviews || []).filter((review) => review.decision === 'approve');
+  return ms((approvals.at(-1) || job.reviews?.at(-1))?.at) || 0;
 }
 
 /**
  * Whether this person may load and speak with this voice right now.
  * Super users review any voice at any time, on their own GPU. A lecturer uses
- * only their own approved voices, on a GPU of their own: warmed for their test
- * slot, or started on demand (cold start) outside it. Feedback changes nothing
- * here (owner 2026-11-27): they test before, during and after any slot.
+ * only their own approved voices (all of them, earlier runs too), on a GPU of
+ * their own: warmed for their test slot, or started on demand (cold start)
+ * before, between or after-booking slots. Owner 2026-11-30: testing closes only
+ * once their last booked test slot is over ('slots-over'); adding a slot opens
+ * it again, and so does a newly approved voice. Feedback changes nothing.
  */
 export function voiceAccess(state, { email, voiceName, now, superuser }) {
   const ownApproved = approvedVoicesOf(state, email).includes(voiceName);
@@ -1415,7 +1450,20 @@ export function voiceAccess(state, { email, voiceName, now, superuser }) {
   if (superuser) return { allowed: true, reason: 'superuser', slot: active };
   if (!ownApproved) return { allowed: false, reason: 'not-approved' };
   if (active) return { allowed: true, reason: 'in-slot', slot: active };
-  return { allowed: true, reason: 'on-demand', slot: upcomingSlotFor(state, email, now, 'test') };
+  const upcoming = upcomingSlotFor(state, email, now, 'test');
+  if (!upcoming && testSlotsOverFor(state, email, now)) return { allowed: false, reason: 'slots-over' };
+  return { allowed: true, reason: 'on-demand', slot: upcoming };
+}
+
+/**
+ * This person had a published test slot since their newest voice was approved,
+ * and it is over (a newly approved voice starts a fresh round of testing).
+ */
+function testSlotsOverFor(state, email, now) {
+  const newest = approvedJobsOf(state, email)[0];
+  const since = newest ? lastApprovalAt(newest) : 0;
+  return liveSlots(state).some((slot) => slotKind(slot) === 'test' && slot.status === 'published'
+    && sameNtuPerson(slot.assigneeEmail, email) && slotEnd(slot) <= now && slotEnd(slot) > since);
 }
 
 /** Voices this person may see in the testing portal at all. */
@@ -1428,10 +1476,7 @@ export function visibleVoices(state, { email, superuser }) {
 
 /** The voice to load before a slot starts: the person's most recently approved one. */
 export function preloadVoiceFor(state, slot) {
-  const approved = state.jobs
-    .filter((job) => sameNtuPerson(job.ownerEmail, slot.assigneeEmail) && ['approved', 'scheduled'].includes(job.status) && job.approvedExpName)
-    .sort((a, b) => String(b.reviews.at(-1)?.at || '').localeCompare(String(a.reviews.at(-1)?.at || '')));
-  return approved[0]?.approvedExpName || '';
+  return approvedJobsOf(state, slot.assigneeEmail)[0]?.approvedExpName || '';
 }
 
 /**
@@ -1576,6 +1621,30 @@ export function slotsToRelease(state, now) {
 // Super users testing keeps the fixed GPU (the live chat service) on until this
 // long after their last use; a test slot keeps it on regardless (gpuHold).
 export const SUPERUSER_TEST_IDLE_MINUTES = 30;
+
+/**
+ * Super users share one GPU (one voice at a time). Records the voice a super
+ * user just picked on it, so another super user's tester can say who switched
+ * the GPU away from their voice.
+ */
+export function recordSharedGpuPick(state, { email, voiceName, now }) {
+  const entry = state.superusers.find((item) => sameNtuPerson(item.email, email));
+  state.sharedGpuPick = {
+    voiceName: cleanText(voiceName, 120),
+    email: normalizeEmail(email),
+    name: cleanText(entry?.name || '', 80),
+    at: iso(now),
+  };
+  return state.sharedGpuPick;
+}
+
+/** The last pick on the shared super-user GPU, as the caller sees it. */
+export function sharedGpuPickView(state, email) {
+  const pick = state.sharedGpuPick;
+  if (!pick?.voiceName) return { pick: null };
+  const byMe = sameNtuPerson(pick.email, email);
+  return { pick: { voiceName: pick.voiceName, at: pick.at, byMe, who: byMe ? '' : (pick.name || pick.email) } };
+}
 
 /** The fixed GPU must stay on (and be started) while any of this is true. */
 export function gpuDemand(state, now) {

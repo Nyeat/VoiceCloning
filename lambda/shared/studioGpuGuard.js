@@ -10,7 +10,7 @@ import { buildVoiceProfileId } from './voiceIdentity.js';
 import { STUDIO_GPU_OWNER, studioPersonOwner } from './modelCoordinator.js';
 
 export const STUDIO_GPU_RESERVED = 'This voice is not one Voice Studio can test.';
-export const STUDIO_VOICE_NOT_NOW = 'This voice cannot be tested now (testing closes once you send your feedback).';
+export const STUDIO_VOICE_NOT_NOW = 'This voice cannot be tested now: your test times are over. Ask the Voice Studio team for another test time.';
 
 async function defaultStudioScope(email, options) {
   return (await import('../studio/index.js')).studioVoiceScope(email, options);

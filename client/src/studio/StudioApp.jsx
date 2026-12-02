@@ -294,7 +294,7 @@ function JobDetail({ overview, onAction, line }) {
         <div className="flex flex-wrap items-center gap-2">
           <StatusPill status={job.status} />
           {job.status === 'failed' && <Button variant="dark" size="sm" onClick={() => onAction(() => retryJob(job.id))}><RefreshCw size={13} /> Retry training</Button>}
-          {['approved', 'scheduled'].includes(job.status) && job.testingClosedAt && !job.recordingReopened && !confirmReset && <Button variant="outline" size="sm" onClick={() => { setConfirmReset(true); setConfirmWithdraw(false); }}><RefreshCw size={13} /> Reset for a new voice</Button>}
+          {job.canReset && !confirmReset && <Button variant="outline" size="sm" onClick={() => { setConfirmReset(true); setConfirmWithdraw(false); }}><RefreshCw size={13} /> Reset for a new voice</Button>}
           {!['training', 'cancelled'].includes(job.status) && !confirmWithdraw && <Button variant="ghost" size="sm" onClick={() => { setConfirmWithdraw(true); setConfirmReset(false); }}><X size={13} /> Withdraw</Button>}
         </div>
       </div>
@@ -1279,7 +1279,7 @@ function Chip({ active, onClick, children }) {
   );
 }
 
-function FeedbackForm({ job, onSent }) {
+function FeedbackForm({ job, onSent, testingClosed = false }) {
   const [rating, setRating] = useState(0);
   const [likeness, setLikeness] = useState('');
   const [issues, setIssues] = useState([]);
@@ -1301,7 +1301,7 @@ function FeedbackForm({ job, onSent }) {
   return (
     <Card className="p-4 sm:p-5">
       <h3 className="font-semibold text-slate-900">Done testing? Tell us how it sounds</h3>
-      <p className="mt-1 text-sm text-slate-600">About a minute. You can keep testing after you send it, and send more feedback any time.</p>
+      <p className="mt-1 text-sm text-slate-600">{testingClosed ? 'About a minute. You can send more feedback any time.' : 'About a minute. You can keep testing after you send it, and send more feedback any time.'}</p>
       <form onSubmit={submit} className="mt-4 space-y-4">
         <div>
           <p className="text-xs font-semibold text-slate-700">Overall</p>
@@ -1373,6 +1373,11 @@ function FeedbackEntry({ entry, overview }) {
   );
 }
 
+function minutesLeft(end, now) {
+  const minutes = Math.max(0, Math.ceil((Date.parse(end) - now) / 60_000));
+  return minutes <= 1 ? 'under a minute left' : `${minutes} min left`;
+}
+
 function useNow(intervalMs = 15_000) {
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
@@ -1424,7 +1429,7 @@ function JourneySteps({ step, retrain = false }) {
   );
 }
 
-function VoiceJourney({ job, now, testSlot }) {
+function VoiceJourney({ job, now, testSlot, testingClosed = false }) {
   const step = journeyStep(job.status);
   const estimate = job.estimate;
   // A retrain after quality check goes round again: retraining → quality check → test.
@@ -1465,13 +1470,17 @@ function VoiceJourney({ job, now, testSlot }) {
   } else if (job.status === 'ready' && testSlot) {
     // Feedback already sent in an earlier slot: thank them, then the next time.
     const lastFeedback = (job.feedback || []).at(-1);
-    title = lastFeedback ? 'Thank you — your next test time is booked' : 'Your test time is booked';
+    title = lastFeedback ? 'Your next test time is booked' : 'Your test time is booked';
     body = (
       <>
-        {lastFeedback && <p>We received your feedback on {formatSgt(lastFeedback.at)} SGT.</p>}
+        {lastFeedback && <p>Thank you: we received your feedback on {formatSgt(lastFeedback.at)} SGT.</p>}
         <p>{lastFeedback ? 'Your next test time: ' : ''}<b>{formatRange(testSlot.start, testSlot.end)}</b> ({relativeFromNow(testSlot.start, now)}). A GPU is warmed up just for you before it starts; we email you that morning.</p>
       </>
     );
+  } else if (job.status === 'ready' && testingClosed) {
+    // Their last test time is over (owner 2026-11-30): testing is closed.
+    title = 'Your test time is over';
+    body = <p>Testing is now closed. Please tell us below how your voice sounded. To test it again, ask the Voice Studio team for another test time.</p>;
   } else if (job.status === 'ready') {
     title = 'Passed quality control — awaiting your test time';
     body = <p>Our team is booking a time for you to test it, and emails it to you. You can also test now: a GPU starts just for you, which takes about 5–15 minutes.</p>;
@@ -1500,8 +1509,16 @@ function LecturerHome({ me: initialMe, refresh }) {
   const [me, setMe] = useState(initialMe);
   useEffect(() => setMe(initialMe), [initialMe]);
   const ready = me.jobs.filter((job) => job.status === 'ready');
-  // Feedback never closes testing (owner 2026-11-27): every ready voice stays testable.
+  // Feedback never closes testing (owner 2026-11-27); the end of their last test
+  // slot does (owner 2026-11-30, server voiceAccess 'slots-over'). Feedback stays
+  // open for every ready voice.
   const testable = ready.filter((job) => job.voiceName);
+  // Every voice of theirs they may test now, newest first: earlier runs too
+  // (owner 2026-11-30), switched on their one GPU.
+  const openVoices = (me.voices || []).filter((voice) => voice.access?.allowed);
+  const voiceLabels = Object.fromEntries(openVoices.filter((voice) => voice.label).map((voice) => [voice.voiceName, voice.label]));
+  const slotsOver = (me.voices || []).length > 0 && openVoices.length === 0
+    && (me.voices || []).some((voice) => voice.access?.reason === 'slots-over');
   const submitted = me.jobs.filter((job) => !['uploading', 'cancelled'].includes(job.status));
   // Sets still on their way; once every one is tested, the newest shows "session finished".
   const finished = (job) => job.status === 'ready' && Boolean(job.testingClosedAt);
@@ -1516,7 +1533,7 @@ function LecturerHome({ me: initialMe, refresh }) {
   const feedbackTarget = testable.find((job) => job.id === feedbackJob) || testable[0];
   // Outside a slot the GPU starts only when they ask (a cold start just for them).
   const [testNow, setTestNow] = useState(false);
-  const testing = testable.length > 0 && (Boolean(slot) || testNow);
+  const testing = openVoices.length > 0 && (Boolean(slot) || testNow);
 
   // Re-read at test-slot boundaries so testing unlocks and locks on time.
   useEffect(() => {
@@ -1547,10 +1564,20 @@ function LecturerHome({ me: initialMe, refresh }) {
     content = (
       <>
         <div className="rounded-2xl bg-emerald-600 px-4 py-4 text-white sm:px-5">
-          <p className="text-base font-semibold sm:text-lg">{slot ? `Your test time — until ${formatSgt(slot.end, { withDate: false })} SGT` : 'Test your voice'}</p>
+          <p className="text-base font-semibold sm:text-lg">
+            {slot
+              ? `Your test time — until ${formatSgt(slot.end, { withDate: false })} SGT · ${minutesLeft(slot.end, now)}`
+              : 'Test your voice'}
+          </p>
+          {/* Testing early (owner 2026-11-30): say when the slot starts; it carries on, same GPU. */}
+          {!slot && testSlot && (
+            <p className="text-sm font-medium text-white">
+              Your test time starts at {formatSgt(testSlot.start, { withDate: Date.parse(testSlot.start) - now > 12 * 3600_000 })} SGT ({relativeFromNow(testSlot.start, now)}). Keep testing: it carries on, on the same GPU.
+            </p>
+          )}
           <p className="text-sm text-white/85">Paste some text to hear it read in your voice, or chat with it. Fix any word it says wrongly in the Pronunciation panel. Send your feedback below whenever you like — you can keep testing after it.</p>
         </div>
-        <TestBench voiceNames={testable.map((job) => job.voiceName)} canApply audience="lecturer" slotWarm={slot?.warm || null} />
+        <TestBench voiceNames={openVoices.map((voice) => voice.voiceName)} voiceLabels={voiceLabels} canApply audience="lecturer" slotWarm={slot?.warm || null} />
         {feedbackTarget && (
           <div className="space-y-2">
             {testable.length > 1 && (
@@ -1571,24 +1598,26 @@ function LecturerHome({ me: initialMe, refresh }) {
     // Sent: only the status of what comes next, never the recording page again.
     content = (
       <>
-        {journeys.map((job) => <VoiceJourney key={job.id} job={job} now={now} testSlot={job.status === 'ready' ? testSlot : null} />)}
+        {journeys.map((job) => <VoiceJourney key={job.id} job={job} now={now} testSlot={job.status === 'ready' ? testSlot : null} testingClosed={slotsOver} />)}
         {/* Their test time is over but they have not sent feedback yet: ask for it
             here too, so the finished page is not a dead end (owner 2026-11-25). */}
-        {me.testedSlot && !testSlot && feedbackTarget && !feedbackTarget.testingClosedAt && (
+        {(me.testedSlot || slotsOver) && !testSlot && feedbackTarget && !feedbackTarget.testingClosedAt && (
           <div className="space-y-2">
-            <Card className="p-4 sm:p-5">
-              <p className="font-semibold text-slate-900">Your test time is over</p>
-              <p className="text-sm text-slate-600">Please tell us how your voice sounded. You can keep testing after you send it.</p>
-            </Card>
+            {!slotsOver && (
+              <Card className="p-4 sm:p-5">
+                <p className="font-semibold text-slate-900">Your test time is over</p>
+                <p className="text-sm text-slate-600">Please tell us how your voice sounded.</p>
+              </Card>
+            )}
             {testable.length > 1 && (
               <select value={feedbackTarget.id} onChange={(event) => setFeedbackJob(event.target.value)} className="h-10 w-full max-w-full rounded-lg border border-slate-300 bg-white px-2 text-sm sm:w-auto" aria-label="Feedback for which voice">
                 {testable.map((job) => <option key={job.id} value={job.id}>{job.label}</option>)}
               </select>
             )}
-            <FeedbackForm key={feedbackTarget.id} job={feedbackTarget} onSent={(view) => { if (view?.jobs) setMe(view); }} />
+            <FeedbackForm key={feedbackTarget.id} job={feedbackTarget} testingClosed={slotsOver} onSent={(view) => { if (view?.jobs) setMe(view); }} />
           </div>
         )}
-        {testable.length > 0 && (
+        {openVoices.length > 0 && (
           <Card className="flex flex-wrap items-center gap-3 p-4 sm:p-5">
             <div className="min-w-0 flex-1 basis-64">
               <p className="font-semibold text-slate-900">{testSlot ? 'Want to try it before your test time?' : 'Want to test it now?'}</p>

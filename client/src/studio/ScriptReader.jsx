@@ -7,7 +7,7 @@
 // pile of fragments.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Mic, Pause, Play, ShieldCheck, Square,
+  ArrowRight, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Maximize2, Mic, Minimize2, Pause, Play, ShieldCheck, Square,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
@@ -63,6 +63,10 @@ export function ScriptReader({
   const [level, setLevel] = useState(0);
   const [error, setError] = useState('');
   const [fontSize, setFontSize] = useState(20);
+  // Full screen: the reader covers the whole page with bigger text, so the
+  // speaker reads without hunting for lines. A page overlay, not the browser
+  // Fullscreen API, so it also works on iPhone; recording carries on either way.
+  const [fullScreen, setFullScreen] = useState(false);
   const [visited, setVisited] = useState(() => new Set());
   const [parts, setParts] = useState(0);
   const recorderRef = useRef(null);
@@ -129,12 +133,22 @@ export function ScriptReader({
     if (!active) return undefined;
     function onKey(event) {
       if (event.target?.closest?.('input, textarea, select, [contenteditable="true"]')) return;
+      if (event.key === 'Escape') setFullScreen(false);
       if (event.key === 'ArrowRight') go((current) => current + 1);
       if (event.key === 'ArrowLeft') go((current) => current - 1);
     }
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [go, active]);
+
+  // Bigger text in full screen; the page behind does not scroll.
+  useEffect(() => {
+    if (!fullScreen) return undefined;
+    setFontSize((size) => Math.max(size, 26));
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = overflow; };
+  }, [fullScreen]);
 
   // Leaving mid-recording would lose it.
   useEffect(() => {
@@ -229,7 +243,7 @@ export function ScriptReader({
     : 'This browser cannot record — use Chrome or Edge, or upload files instead.';
 
   return (
-    <Card className="flex min-h-0 flex-col overflow-hidden">
+    <Card className={cn('flex min-h-0 flex-col overflow-hidden', fullScreen && 'fixed inset-0 z-50 rounded-none border-0')}>
       <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 sm:px-5">
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-slate-500">
@@ -240,7 +254,11 @@ export function ScriptReader({
         <div className="flex shrink-0 items-center gap-1">
           {!live && headerAction}
           <Button variant="ghost" size="sm" onClick={() => setFontSize((size) => Math.max(16, size - 2))} aria-label="Smaller text">A−</Button>
-          <Button variant="ghost" size="sm" onClick={() => setFontSize((size) => Math.min(30, size + 2))} aria-label="Larger text">A+</Button>
+          <Button variant="ghost" size="sm" onClick={() => setFontSize((size) => Math.min(fullScreen ? 44 : 30, size + 2))} aria-label="Larger text">A+</Button>
+          <Button variant="ghost" size="sm" onClick={() => setFullScreen((on) => !on)} aria-label={fullScreen ? 'Exit full screen' : 'Full screen'} title={fullScreen ? 'Exit full screen (Esc)' : 'Full screen: bigger text, nothing else on screen'}>
+            {fullScreen ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
+            <span className="hidden sm:inline">{fullScreen ? 'Exit' : 'Full screen'}</span>
+          </Button>
         </div>
       </div>
 
@@ -279,8 +297,10 @@ export function ScriptReader({
           onTouchStart={onTouchStart}
           onTouchEnd={onTouchEnd}
         >
-          {section.paragraphs.map((paragraph) => <Paragraph key={paragraph.slice(0, 32)} text={paragraph} terms={section.terms} />)}
-          {index < last && <p className="text-center text-xs text-slate-400 sm:hidden">Swipe left for the next section →</p>}
+          <div className={cn(fullScreen && 'mx-auto max-w-4xl')}>
+            {section.paragraphs.map((paragraph) => <Paragraph key={paragraph.slice(0, 32)} text={paragraph} terms={section.terms} />)}
+            {index < last && <p className="text-center text-xs text-slate-400 sm:hidden">Swipe left for the next section →</p>}
+          </div>
         </div>
         <button type="button" onClick={() => go(index + 1)} disabled={index === last} aria-label="Next section" className="hidden w-10 shrink-0 items-center justify-center text-slate-400 hover:bg-slate-50 hover:text-slate-700 disabled:opacity-20 sm:flex">
           <ChevronRight size={26} />
