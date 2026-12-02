@@ -521,6 +521,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
                 totalMinutes={RECORDING_SCRIPT_MINUTES}
                 partLabel="Part 1 of 2 · Normal reading"
                 take={PART_ONE_TAKE}
+                withKnownText
                 active={part === 1}
                 onTake={addTake}
                 onLiveChange={setReadingLive}

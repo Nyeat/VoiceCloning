@@ -162,3 +162,38 @@ test('readKnownTextFile treats a missing or broken file as no known text', async
   const { readKnownTextFile } = await import('./knownTextLabels.js');
   assert.deepEqual(readKnownTextFile('/no/such/file.json'), {});
 });
+
+// Part 1 (the standard reading) is sent as known text too (owner 2026-12-02).
+// The reader is told to re-read a sentence after a stumble, so a repeat must
+// never mislabel a clip with words that were not said in it.
+test('Part 1: a stumbled then re-read sentence never gets the wrong words', () => {
+  const script = 'Good morning, everyone, and thank you for joining me today. Before we begin, let me say a few words about how we will spend our time. We will start with some everyday sentences.';
+  const manifest = [
+    line('guided-reading.wav_0000000000_0000100000.wav', 'Good morning everyone and thank you for joining me today.'),
+    line('guided-reading.wav_0000100000_0000200000.wav', 'Before we begin, let me say a few'),
+    line('guided-reading.wav_0000200000_0000300000.wav', 'Before we begin, let me say a few words about how we will spend our time.'),
+    line('guided-reading.wav_0000300000_0000400000.wav', 'We will start with some everyday sentences.'),
+  ].join('\n');
+  const { manifestText } = relabelManifest({ manifestText: manifest, knownText: { 'guided-reading.wav': script } });
+  const texts = manifestText.trim().split('\n').map((row) => row.split('|')[3]);
+  const words = (text) => text.toLowerCase().replace(/[^a-z ]/gu, '').split(/\s+/u).filter(Boolean);
+  for (const [index, said] of ['Good morning everyone and thank you for joining me today.', 'Before we begin, let me say a few', 'Before we begin, let me say a few words about how we will spend our time.', 'We will start with some everyday sentences.'].entries()) {
+    // Every label holds only words that were said in that clip.
+    const allowed = new Set(words(said));
+    assert.ok(words(texts[index]).every((word) => allowed.has(word)), `clip ${index}: "${texts[index]}"`);
+  }
+  assert.equal(texts[0], 'Good morning, everyone, and thank you for joining me today.', 'punctuation comes from the script');
+  assert.equal(texts[3], 'We will start with some everyday sentences.');
+});
+
+test('Part 1: a 30-minute reading (about 3,800 words) is labelled in a few seconds', () => {
+  const sentences = Array.from({ length: 300 }, (_, n) => `Sentence ${n} explains how the heart pumps blood around the body every single day.`);
+  const manifest = sentences.map((sentence, n) => line(
+    `guided-reading.wav_${String(n * 100000).padStart(10, '0')}_${String(n * 100000 + 90000).padStart(10, '0')}.wav`,
+    sentence.replace('pumps', 'pump'),
+  )).join('\n');
+  const started = Date.now();
+  const { report } = relabelManifest({ manifestText: manifest, knownText: { 'guided-reading.wav': sentences.join(' ') } });
+  assert.equal(report.relabelled, 300);
+  assert.ok(Date.now() - started < 8000, `took ${Date.now() - started} ms`);
+});

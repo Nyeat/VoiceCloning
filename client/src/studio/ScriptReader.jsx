@@ -47,7 +47,7 @@ function Paragraph({ text, terms }) {
  * script: [{ id, title, mood, cue, minutes, paragraphs, terms? }]
  * partLabel: shown above the section title ("Part 1 of 2 · Normal reading").
  * take: { name, label } for the saved file and its row in "Your audio".
- * withKnownText: attach the text of the sections read (Part 2), so training
+ * withKnownText: attach the text of the sections read (Parts 1 and 2), so training
  *   labels those clips with it.
  * active: only the visible reader answers the ← → keys.
  * onLiveChange(live): true while recording or paused (the parent locks the part switch).

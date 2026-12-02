@@ -1,6 +1,6 @@
 # Active TODO
 
-- [ ] Live-check 12-02 on staging: Part 2 "My own script" -> read -> submit -> known-text.json written; reader full-screen
+- [ ] Live-check 12-02 on staging: Part 1 + Part 2 ("My own script") -> read -> submit -> known-text.json has both files; reader full-screen
   auto-scroll + page change starts at top (phone + desktop); restored 33e975d features still there.
 
 - [ ] Live-test "Retrain on new audio" (2026-12-02, deployed dev + staging) on a real approved set: upload >= 10 min, pick a

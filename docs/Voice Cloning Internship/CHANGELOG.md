@@ -3278,3 +3278,9 @@
   before submit (refresh loses them).
 - Tests: lambda studio+shared 182/182, client studio 55/55 (new ownScriptSections test), studio build OK. UI not
   clicked through in a browser. DEPLOYED Lambda + studio site dev + staging.
+
+## 2026-12-02 (late) — Part 1 recordings send their script too
+- RecordApp: Part 1 ScriptReader gets withKnownText, so in-app Part 1 takes send the sections read as known text
+  (cues are separate from paragraphs, so only spoken words go). Worker unchanged (knownTextLabels already live).
+- gpu-worker knownTextLabels.test.js: re-read sentence after a stumble never labels a clip with unsaid words; 30-min
+  (~3,800-word) reading labels in seconds. 16/16. Client studio 55/55, studio build OK. DEPLOYED studio site dev + staging.
