@@ -15,7 +15,8 @@ import { RECORDING_SCRIPT, RECORDING_SCRIPT_MINUTES, SCRIPT_TIPS } from './recor
 import { ScriptReader } from './ScriptReader.jsx';
 import { PartSteps } from './PartSteps.jsx';
 import { SpecialtyTermsPanel } from './SpecialtyTermsPanel.jsx';
-import { sectionMinutes } from './specialtyTerms.js';
+import { knownTextOf, sectionMinutes } from './specialtyTerms.js';
+import { resolveKnownText, uploadScriptChoices, uploadsMissingScript } from './uploadScript.js';
 import { shouldNudgePartTwo } from './submitFlow.js';
 import {
   createSubmission, errorText, formatSgt, getMe, getOverview, relativeFromNow, uploadAndSubmit, withdrawSubmission,
@@ -53,12 +54,12 @@ function slug(text) {
 
 // ── Collected files ──────────────────────────────────────────────────────
 
-// An uploaded file may come with the script that was read in it (owner
-// 2026-12-02): training then labels its clips with that text, not Whisper's guess.
-function TakeRow({ take, onRemove, onScript = null }) {
+// An uploaded file must say what was read in it (owner 2026-12-02): training
+// then labels its clips with that script, not the speech recogniser's guess.
+function TakeRow({ take, onRemove, onScript = null, hasPartTwo = false }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
-  const [scriptOpen, setScriptOpen] = useState(false);
+  const missing = onScript && uploadsMissingScript([take], { hasPartTwo }).length > 0;
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
       <button
@@ -82,21 +83,26 @@ function TakeRow({ take, onRemove, onScript = null }) {
           {take.levels?.tooLoud && <span className="ml-1 text-amber-700">· clipped</span>}
         </p>
       </div>
-      {onScript && (
-        <button type="button" onClick={() => setScriptOpen(!scriptOpen)} aria-expanded={scriptOpen} className={cn('shrink-0 rounded-lg px-2 py-1 text-xs font-medium', take.knownText ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:bg-slate-100')}>
-          {take.knownText ? 'Script added' : 'Add script'}
-        </button>
-      )}
       <button type="button" onClick={onRemove} className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${take.label || take.file.name}`}>
         <Trash2 size={15} />
       </button>
-      {onScript && scriptOpen && (
-        <div className="basis-full">
-          <label className="block text-xs text-slate-600">
-            <span className="font-medium">Script read in this file (optional)</span>
-            <textarea rows={4} maxLength={150000} value={take.knownText || ''} onChange={(event) => onScript(event.target.value)} placeholder="Paste the exact text read in this recording, e.g. your own Part 2 medical-terms script." className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
+      {onScript && (
+        <div className="basis-full space-y-1.5 pl-12">
+          <label className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
+            <span className="font-medium">What was read in this file?</span>
+            <select
+              value={take.scriptChoice || ''}
+              onChange={(event) => onScript({ scriptChoice: event.target.value })}
+              className={cn('h-9 min-w-0 max-w-full rounded-lg border bg-white px-2 text-xs', missing && !take.scriptChoice ? 'border-amber-400' : 'border-slate-300')}
+            >
+              <option value="" disabled>Choose…</option>
+              {uploadScriptChoices({ hasPartTwo }).map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+            </select>
           </label>
-          <p className="text-[11px] text-slate-500">Training labels this file's clips with your text, so medical terms keep your spelling.</p>
+          {take.scriptChoice === 'own' && (
+            <textarea rows={4} maxLength={150000} value={take.ownText || ''} onChange={(event) => onScript({ ownText: event.target.value })} placeholder="Paste the exact text read in this recording." className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
+          )}
+          {missing && <p className="text-[11px] text-amber-700">Pick what was read. No script? Choose “let AI write it”.</p>}
         </div>
       )}
     </li>
@@ -121,7 +127,7 @@ function PartChecklist({ partsDone }) {
 
 // onContinue: set while Part 2 is still to do (see shouldNudgePartTwo); it then
 // leads the panel and Submit becomes a quiet "skip" link, since submitting locks the set.
-function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone, onContinue = null, superuser = false, forPerson = null }) {
+function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone, onContinue = null, superuser = false, forPerson = null, hasPartTwo = false }) {
   const inputRef = useRef(null);
   const [settings, setSettings] = useState({ skipDenoise: true });
   const [dragging, setDragging] = useState(false);
@@ -141,7 +147,8 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
   const [rejected, setRejected] = useState('');
   const totalSeconds = takes.reduce((sum, take) => sum + (take.duration || 0), 0);
   const minutes = totalSeconds / 60;
-  const canSubmit = takes.length > 0 && forValid && minutes >= MIN_SUBMIT_MINUTES;
+  const missingScripts = uploadsMissingScript(takes, { hasPartTwo }).length;
+  const canSubmit = takes.length > 0 && forValid && minutes >= MIN_SUBMIT_MINUTES && missingScripts === 0;
   const submitNow = () => onSubmit(label, superuser ? trainingSettingsPayload(settings) : null, superuser && forEmail.trim() ? { email: forEmail.trim().toLowerCase(), name: forName.trim() } : null);
 
   const addFiles = useCallback(async (fileList) => {
@@ -197,7 +204,8 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
             key={take.url}
             take={take}
             onRemove={() => setTakes((current) => current.filter((_, i) => i !== index))}
-            onScript={take.source === 'upload' ? (text) => setTakes((current) => current.map((item, i) => (i === index ? { ...item, knownText: text } : item))) : null}
+            hasPartTwo={hasPartTwo}
+            onScript={take.source === 'upload' ? (patch) => setTakes((current) => current.map((item, i) => (i === index ? { ...item, ...patch } : item))) : null}
           />
         ))}
         {takes.length === 0 && <li className="px-5 py-6 text-center text-sm text-slate-500">Nothing yet — record a part or add a file.</li>}
@@ -213,6 +221,7 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
           onChange={(event) => setLabel(event.target.value)}
           className="h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 sm:h-10"
         />
+        {missingScripts > 0 && <p className="text-xs text-amber-700">Say what was read in {missingScripts} uploaded file{missingScripts === 1 ? '' : 's'} (above) before submitting.</p>}
         {minutes < MIN_SUBMIT_MINUTES && <p className="text-xs text-amber-700">At least {MIN_SUBMIT_MINUTES} minutes of recordings are needed to submit ({formatDuration(totalSeconds)} so far).</p>}
         {superuser && (
           <div className="space-y-2">
@@ -422,7 +431,13 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
       const { jobId } = await createSubmission({
         label, name: auth.user?.name || '', specialty: specialty.trim(), consent: needsConsent ? consent : null, trainingConfig, forPerson,
       });
-      const view = await uploadAndSubmit(jobId, takes, { onProgress: setProgress });
+      // Uploads carry the script they were marked with; recorded takes their own.
+      const scripts = {
+        partOne: knownTextOf(RECORDING_SCRIPT, new Set(RECORDING_SCRIPT.map((item) => item.id))),
+        partTwo: termScript ? knownTextOf(termScript, new Set(termScript.map((item) => item.id))) : '',
+      };
+      const items = takes.map((take) => ({ ...take, knownText: resolveKnownText(take, scripts) }));
+      const view = await uploadAndSubmit(jobId, items, { onProgress: setProgress });
       setMe(view);
       setSubmitted(view.jobs.find((job) => job.id === jobId) || { id: jobId });
       onSubmitted?.(view);
@@ -561,7 +576,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
               )}
             </div>
           </div>
-          <FilesPanel takes={takes} setTakes={setTakes} onSubmit={submit} submitting={submitting} progress={progress} partsDone={partsDone} onContinue={shouldNudgePartTwo({ part, hasAudio: takes.length > 0, partTwoDone: partsDone[1], partTwoSkipped }) ? () => setPart(2) : null} superuser={me?.role === 'superuser'} forPerson={forPerson} />
+          <FilesPanel takes={takes} setTakes={setTakes} onSubmit={submit} submitting={submitting} progress={progress} partsDone={partsDone} onContinue={shouldNudgePartTwo({ part, hasAudio: takes.length > 0, partTwoDone: partsDone[1], partTwoSkipped }) ? () => setPart(2) : null} superuser={me?.role === 'superuser'} forPerson={forPerson} hasPartTwo={Boolean(termScript)} />
         </div>
 
         {!embedded && <MySubmissions me={me} onWithdraw={withdraw} />}

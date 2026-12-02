@@ -20,6 +20,9 @@ import { cn } from '@/lib/utils';
 import { getMyVoiceProfiles } from '@/services/api';
 import VoiceTestBench from './VoiceTestBench.jsx';
 import { RecordWorkspace, audioDuration } from './RecordApp.jsx';
+import { RECORDING_SCRIPT } from './recordingScript.js';
+import { knownTextOf } from './specialtyTerms.js';
+import { resolveKnownText, uploadScriptChoices, uploadsMissingScript } from './uploadScript.js';
 import { TrainingSettings, trainingSettingsPayload } from './TrainingSettings.jsx';
 import { FaqList, FaqPage } from './ConsentAndFaq.jsx';
 import { saveStudioSession } from '@/auth/studioSession.js';
@@ -182,12 +185,13 @@ function NewAudioForm({ job, reasons, onAction }) {
   if (!NEW_AUDIO_STATUSES.includes(job.status) || job.recordingReopened) return null;
   const totalSeconds = items.reduce((sum, item) => sum + (item.duration || 0), 0);
   const enough = totalSeconds >= MIN_NEW_AUDIO_MINUTES * 60;
+  const missingScripts = uploadsMissingScript(items).length;
 
   async function addFiles(list) {
     const added = [];
     for (const file of Array.from(list || [])) {
       const url = URL.createObjectURL(file);
-      added.push({ file, duration: await audioDuration(url) });
+      added.push({ file, duration: await audioDuration(url), source: 'upload' });
       URL.revokeObjectURL(url);
     }
     setItems((prev) => [...prev, ...added]);
@@ -195,7 +199,9 @@ function NewAudioForm({ job, reasons, onAction }) {
 
   async function send() {
     setProgress(0);
-    const done = await onAction(() => retrainWithNewAudio(job.id, items, {
+    const partOne = knownTextOf(RECORDING_SCRIPT, new Set(RECORDING_SCRIPT.map((item) => item.id)));
+    const withScripts = items.map((item) => ({ ...item, knownText: resolveKnownText(item, { partOne }) }));
+    const done = await onAction(() => retrainWithNewAudio(job.id, withScripts, {
       reasons: picked, notes, overrides: trainingSettingsPayload(effective), onProgress: setProgress,
     }));
     setProgress(null);
@@ -225,10 +231,18 @@ function NewAudioForm({ job, reasons, onAction }) {
                     <span>{item.file.name} · {Math.round(item.duration / 60 * 10) / 10} min · {formatBytes(item.file.size)}</span>
                     <button type="button" className="shrink-0 text-slate-400 hover:text-rose-600" aria-label={`Remove ${item.file.name}`} onClick={() => setItems(items.filter((_, i) => i !== index))}><X size={13} /></button>
                   </div>
-                  <details>
-                    <summary className="cursor-pointer text-[11px] font-medium text-slate-500">{item.knownText?.trim() ? 'Script added' : 'Add the script read in this file (optional)'}</summary>
-                    <textarea rows={3} maxLength={150000} value={item.knownText || ''} onChange={(event) => setItems(items.map((other, i) => (i === index ? { ...other, knownText: event.target.value } : other)))} placeholder="Exact text read in this file; training labels its clips with it." className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
-                  </details>
+                  <select
+                    value={item.scriptChoice || ''}
+                    aria-label={`What was read in ${item.file.name}`}
+                    onChange={(event) => setItems(items.map((other, i) => (i === index ? { ...other, scriptChoice: event.target.value } : other)))}
+                    className={cn('h-8 w-full max-w-full rounded-lg border bg-white px-2 text-xs', item.scriptChoice ? 'border-slate-300' : 'border-amber-400')}
+                  >
+                    <option value="" disabled>What was read in this file?</option>
+                    {uploadScriptChoices().map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
+                  </select>
+                  {item.scriptChoice === 'own' && (
+                    <textarea rows={3} maxLength={150000} value={item.ownText || ''} onChange={(event) => setItems(items.map((other, i) => (i === index ? { ...other, ownText: event.target.value } : other)))} placeholder="Exact text read in this file." className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+                  )}
                 </li>
               ))}
             </ul>
@@ -253,7 +267,8 @@ function NewAudioForm({ job, reasons, onAction }) {
           </details>
           <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="Notes (optional, kept in History)" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
           {['approved', 'scheduled'].includes(job.status) && <Notice tone="warn" className="text-xs">The set goes back to training, then Quality check. Approve the new version before {who(job)}'s next test slot.</Notice>}
-          <Button variant="dark" disabled={!enough || progress !== null} onClick={send}>
+          {missingScripts > 0 && <p className="text-xs text-amber-700">Say what was read in {missingScripts} file{missingScripts === 1 ? '' : 's'}. No script? Choose “let AI write it”.</p>}
+          <Button variant="dark" disabled={!enough || missingScripts > 0 || progress !== null} onClick={send}>
             {progress !== null ? `Uploading ${Math.round(progress * 100)}%` : 'Upload and retrain'}
           </Button>
         </div>

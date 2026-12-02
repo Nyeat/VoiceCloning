@@ -3284,3 +3284,10 @@
   (cues are separate from paragraphs, so only spoken words go). Worker unchanged (knownTextLabels already live).
 - gpu-worker knownTextLabels.test.js: re-read sentence after a stumble never labels a clip with unsaid words; 30-min
   (~3,800-word) reading labels in seconds. 16/16. Client studio 55/55, studio build OK. DEPLOYED studio site dev + staging.
+
+## 2026-12-02 (late) — Uploaded files must say what was read
+- Every uploaded file (record page + Retrain on new audio) needs a choice before submit: Part 1 script, Part 2 script
+  (record page, once built), paste the script, or "No script — let AI write it" (Whisper only; nothing matched against
+  Parts 1/2, so unrelated audio is never labelled with them). Replaces the optional "Add script" box.
+- New client/src/studio/uploadScript.js (+ test): choices, resolveKnownText, uploadsMissingScript.
+- Tests: client studio 57/57, studio build OK. NOT DEPLOYED: pasted AWS session token expired; needs fresh creds.

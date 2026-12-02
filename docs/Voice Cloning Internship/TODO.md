@@ -1,5 +1,7 @@
 # Active TODO
 
+- [ ] Deploy the studio site (dev + staging) for the upload script choice (committed 2026-12-02, not deployed: creds expired).
+
 - [ ] Live-check 12-02 on staging: Part 1 + Part 2 ("My own script") -> read -> submit -> known-text.json has both files; reader full-screen
   auto-scroll + page change starts at top (phone + desktop); restored 33e975d features still there.
 
