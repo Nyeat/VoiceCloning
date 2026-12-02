@@ -20,7 +20,7 @@ Last updated: 2026-11-30
   upload-for resets a finished run, test before/between/during slots, all-voices tester. Docs (staff guide + test plan) match 33e975d.
   Studio mobile pass (both roles) DEPLOYED studio client dev + staging; checked 320/375/768 px (CHANGELOG 11-30).
   11-30 7834f4a DEPLOYED: user dropdown for bookings/uploads, mic picker, reset people off To record (CHANGELOG 11-30).
-  12-02 DEPLOYED Lambda + studio site dev + staging (uncommitted): QC job page "Retrain on new audio" (CHANGELOG 12-02).
+  12-02 bdbef10 DEPLOYED Lambda + studio site dev + staging: QC job page "Retrain on new audio" (CHANGELOG 12-02).
   11-30 later DEPLOYED Lambda + studio client dev + staging, committed: feedback delete, email-typo hint, Clean up = Reset/Withdraw
   only, line map = real stage first, code super users list voices, no inference GPU from training, slot move keeps GPU if next slot < 60 min.
 - One tree: Dev `separate-containers-new` = Staging `codex/staging-multi-user-scaling` (same commit); runtime

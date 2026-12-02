@@ -3262,4 +3262,4 @@
   index.js (POST admin/jobs/:id/new-audio[/submit], pending name reserved), mailer.js, client studioApi.js
   (retrainWithNewAudio, shared putAll), StudioApp.jsx (NewAudioForm), RecordApp.jsx (export audioDuration).
 - Tests: lambda studio 85/85 (new workflow + route tests), client studio 54/54, studio build OK. UI not clicked through
-  in a browser. DEPLOYED Lambda + studio site dev + staging (uncommitted tree); live App chunks contain the new card.
+  in a browser. DEPLOYED Lambda + studio site dev + staging (= bdbef10); live App chunks contain the new card. Staff guide + test plan (5.11) updated.
