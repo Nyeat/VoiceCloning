@@ -4,13 +4,13 @@
 // to the reader.
 import React, { useMemo, useRef, useState } from 'react';
 import {
-  ClipboardPaste, FileSpreadsheet, Loader2, Plus, Sparkles, Trash2, Upload,
+  ClipboardPaste, FileSpreadsheet, FileText, Loader2, Plus, Sparkles, Trash2, Upload,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button, Card, Notice } from './StudioChrome.jsx';
 import { errorText, generateSpecialtyTerms, writeSpecialtyScenario } from './studioApi.js';
 import {
-  MAX_TERMS, TERM_COUNTS, TERMS_PER_SCENARIO, addEntries, chunk, ownSentenceSections, parseTermList,
+  MAX_OWN_SCRIPT_CHARS, MAX_TERMS, TERM_COUNTS, TERMS_PER_SCENARIO, addEntries, chunk, ownScriptSections, ownSentenceSections, parseTermList,
   scenarioSections, termsAloneSections, termsMinutes,
 } from './specialtyTerms.js';
 import { TERM_FILE_ACCEPT, readTermsFile, termTemplateUrl } from './spreadsheetTerms.js';
@@ -20,6 +20,7 @@ const MODES = [
   { id: 'generate', label: 'Generate with AI', Icon: Sparkles },
   { id: 'paste', label: 'Paste terms', Icon: ClipboardPaste },
   { id: 'upload', label: 'Upload Excel', Icon: FileSpreadsheet },
+  { id: 'script', label: 'My own script', Icon: FileText },
 ];
 const SOURCE_LABELS = { ai: 'AI', pasted: 'Pasted', excel: 'Excel', added: 'Added' };
 const PARALLEL_SCENARIOS = 3;
@@ -80,7 +81,7 @@ function SpecialtyField({ value, onChange, disabled }) {
 
 function ModeTabs({ mode, onChange, disabled }) {
   return (
-    <div role="tablist" aria-label="How to add terms" className="grid grid-cols-3 gap-1 rounded-xl bg-slate-100 p-1">
+    <div role="tablist" aria-label="How to add terms" className="grid grid-cols-2 gap-1 sm:grid-cols-4 rounded-xl bg-slate-100 p-1">
       {MODES.map(({ id, label, Icon }) => (
         <button
           key={id}
@@ -136,6 +137,7 @@ export function SpecialtyTermsPanel({ specialty, onSpecialtyChange, entries, onE
   const [focus, setFocus] = useState('');
   const [count, setCount] = useState(TERM_COUNTS[0]);
   const [pasted, setPasted] = useState('');
+  const [ownScript, setOwnScript] = useState('');
   const [wrap, setWrap] = useState(true);
   const [newTerm, setNewTerm] = useState('');
   const [busy, setBusy] = useState(null); // { label, done, total }
@@ -199,6 +201,14 @@ export function SpecialtyTermsPanel({ specialty, onSpecialtyChange, entries, onE
     const terms = parseTermList(newTerm);
     if (terms.length) added(terms.map((term) => ({ term })), 'added');
     setNewTerm('');
+  }
+
+  // Their own script: read as it is, no AI, and sent with the recording for training.
+  function readOwnScript() {
+    setError('');
+    const sections = ownScriptSections(ownScript);
+    if (sections.length === 0) { setError('Paste your script first.'); return; }
+    onBuilt(sections);
   }
 
   async function build() {
@@ -298,6 +308,15 @@ export function SpecialtyTermsPanel({ specialty, onSpecialtyChange, entries, onE
                 </div>
               )}
 
+              {mode === 'script' && (
+                <div className="space-y-3">
+                  <label htmlFor="own-script" className="block text-sm font-semibold text-slate-700">Paste the script you want to read</label>
+                  <textarea id="own-script" rows={9} value={ownScript} maxLength={MAX_OWN_SCRIPT_CHARS} disabled={working} onChange={(event) => setOwnScript(event.target.value)} placeholder={'Upper GI bleeding often presents with haematemesis or melaena.\n\nA blank line starts a new paragraph.'} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20" />
+                  <Button variant="dark" size="lg" onClick={readOwnScript} disabled={working || !ownScript.trim()}><FileText size={16} aria-hidden="true" /> Read this script</Button>
+                  <p className="text-xs text-slate-500">Read exactly as written. Training uses this text for your recording, so medical terms are labelled with your spelling instead of the speech recogniser's guess.</p>
+                </div>
+              )}
+
               {mode === 'upload' && (
                 <div className="space-y-3">
                   <div className="flex flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center">
@@ -315,7 +334,7 @@ export function SpecialtyTermsPanel({ specialty, onSpecialtyChange, entries, onE
               {entries.length > 0
                 ? <Button variant="outline" size="md" onClick={() => setView('review')} disabled={working}>Back to my {entries.length} terms</Button>
                 : <button type="button" onClick={onSkip} className="text-sm text-slate-600 underline hover:text-slate-900">Skip Part 2 for now</button>}
-              <span className="text-xs text-slate-500">You can mix all three — they add to the same list.</span>
+              <span className="text-xs text-slate-500">AI, pasted and Excel terms add to the same list; your own script is read as it is.</span>
             </div>
           </>
         )}

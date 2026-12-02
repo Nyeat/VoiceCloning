@@ -57,9 +57,13 @@ export async function retrainWithNewAudio(jobId, items, { reasons = [], notes = 
   })).data;
   await putAll(uploads, files, onProgress);
   const seconds = {};
-  uploads.forEach((upload, index) => { seconds[upload.key] = Math.round(Number(items[index].duration) || 0); });
+  const knownText = {};
+  uploads.forEach((upload, index) => {
+    seconds[upload.key] = Math.round(Number(items[index].duration) || 0);
+    if (items[index].knownText?.trim()) knownText[upload.key] = items[index].knownText;
+  });
   return (await api.post(`/studio/admin/jobs/${enc(jobId)}/new-audio/submit`, {
-    keys: uploads.map((u) => u.key), seconds, reasons, notes, overrides,
+    keys: uploads.map((u) => u.key), seconds, reasons, notes, overrides, ...(Object.keys(knownText).length ? { knownText } : {}),
   })).data;
 }
 

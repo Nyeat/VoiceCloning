@@ -218,11 +218,17 @@ function NewAudioForm({ job, reasons, onAction }) {
             <input type="file" multiple accept=".wav,.mp3,.m4a,.flac,.ogg,audio/*" className="mt-1 block w-full text-sm" onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} />
           </label>
           {items.length > 0 && (
-            <ul className="max-h-40 space-y-1 overflow-y-auto text-xs text-slate-600">
+            <ul className="max-h-64 space-y-2 overflow-y-auto text-xs text-slate-600">
               {items.map((item, index) => (
-                <li key={`${item.file.name}-${index}`} className="flex items-center justify-between gap-2 [overflow-wrap:anywhere]">
-                  <span>{item.file.name} · {Math.round(item.duration / 60 * 10) / 10} min · {formatBytes(item.file.size)}</span>
-                  <button type="button" className="shrink-0 text-slate-400 hover:text-rose-600" aria-label={`Remove ${item.file.name}`} onClick={() => setItems(items.filter((_, i) => i !== index))}><X size={13} /></button>
+                <li key={`${item.file.name}-${index}`} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 [overflow-wrap:anywhere]">
+                    <span>{item.file.name} · {Math.round(item.duration / 60 * 10) / 10} min · {formatBytes(item.file.size)}</span>
+                    <button type="button" className="shrink-0 text-slate-400 hover:text-rose-600" aria-label={`Remove ${item.file.name}`} onClick={() => setItems(items.filter((_, i) => i !== index))}><X size={13} /></button>
+                  </div>
+                  <details>
+                    <summary className="cursor-pointer text-[11px] font-medium text-slate-500">{item.knownText?.trim() ? 'Script added' : 'Add the script read in this file (optional)'}</summary>
+                    <textarea rows={3} maxLength={150000} value={item.knownText || ''} onChange={(event) => setItems(items.map((other, i) => (i === index ? { ...other, knownText: event.target.value } : other)))} placeholder="Exact text read in this file; training labels its clips with it." className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+                  </details>
                 </li>
               ))}
             </ul>

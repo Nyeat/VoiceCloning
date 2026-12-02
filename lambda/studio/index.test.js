@@ -869,7 +869,9 @@ test('super user uploads new audio for an approved set: retrains, status updates
   assert.equal((await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio/submit`, { keys: ['training/datasets/alice/raw/x.wav'], seconds: {} })).status, 400, 'old folder refused');
   assert.equal((await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio/submit`, withAudio(keys, 60))).status, 400, 'needs 10 minutes');
 
-  const done = await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio/submit`, { ...withAudio(keys), reasons: ['robotic'] });
+  const done = await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio/submit`, { ...withAudio(keys), reasons: ['robotic'], knownText: { [keys[0]]: 'Melaena and haematochezia.' } });
+  const script = h.written.find((w) => w.key === `training/datasets/${started.body.voiceName}/known-text.json`);
+  assert.deepEqual(script?.value.files, { 'new_take.wav': 'Melaena and haematochezia.' }, 'a script sent with new audio labels its clips');
   assert.equal(done.status, 200, JSON.stringify(done.body));
   const job = done.body.jobs.find((j) => j.id === a1);
   assert.equal(job.status, 'training', 'dispatched straight away');

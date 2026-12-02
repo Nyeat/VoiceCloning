@@ -3263,3 +3263,18 @@
   (retrainWithNewAudio, shared putAll), StudioApp.jsx (NewAudioForm), RecordApp.jsx (export audioDuration).
 - Tests: lambda studio 85/85 (new workflow + route tests), client studio 54/54, studio build OK. UI not clicked through
   in a browser. DEPLOYED Lambda + studio site dev + staging (= bdbef10); live App chunks contain the new card. Staff guide + test plan (5.11) updated.
+
+## 2026-12-02 (later) — Branch merge fix; own Part 2 script; reader auto-scroll
+- INCIDENT: the 12-02 new-audio deploy went out from separate-containers-new, which lacked the 8 staging-branch commits
+  1819158..33e975d (full-screen reader, testing closes after last slot, shared-GPU notice, upload-for reset, between-slot
+  testing, all voices, slot time-left, email fix): dev + staging ran without them for ~2 h. Merged
+  origin/codex/staging-multi-user-scaling (one test-file conflict), redeployed; live App chunks checked for both old and new text.
+- Part 2 "My own script" tab (SpecialtyTermsPanel + specialtyTerms.ownScriptSections, ~150 words a page): read as
+  written, sent as known text. Uploaded files get "Add script" (RecordApp TakeRow -> knownText); Retrain on new audio
+  takes a per-file script too (new-audio/submit writes known-text.json under the new dataset).
+- ScriptReader: auto-scroll in full screen (play/pause, speed 1-6, px/s follows text size); every section change scrolls
+  the text to the top.
+- Only saved Part 2 script in staging storage: cs-nathanael-ng_5 (Paediatrics, 11-25); generated scripts are not kept
+  before submit (refresh loses them).
+- Tests: lambda studio+shared 182/182, client studio 55/55 (new ownScriptSections test), studio build OK. UI not
+  clicked through in a browser. DEPLOYED Lambda + studio site dev + staging.

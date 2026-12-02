@@ -1202,6 +1202,11 @@ export function createHandler({
           if (files.length === 0) throw wf.clientError(400, 'None of the files reached storage; please upload again');
           const seconds = body.seconds && typeof body.seconds === 'object' ? body.seconds : {};
           const totalSeconds = wf.assertEnoughAudio(Object.fromEntries(files.map((file) => [file.name, seconds[`${prefix}${file.name}`]])));
+          // A script read in a file labels its clips (as Part 2 does on the record page).
+          const known = knownTextFiles(body.knownText, { prefix, keys: files.map((file) => `${prefix}${file.name}`) });
+          if (Object.keys(known).length > 0) {
+            await service.writeJson(`training/datasets/${pending.pendingAudio.sourceExpName}/known-text.json`, { version: 1, specialty: pending.specialty || '', files: known });
+          }
           await updateState(store, (state) => {
             const job = wf.findJob(state, parts[2]);
             if (!job) throw wf.clientError(404, 'Job not found');

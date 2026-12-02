@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  addEntries, chunk, highlightParts, knownTextOf, ownSentenceSections, parseCsv, parseTermList, rowsToEntries,
+  addEntries, chunk, highlightParts, knownTextOf, ownScriptSections, ownSentenceSections, parseCsv, parseTermList, rowsToEntries,
   sectionMinutes, scenarioSections, termsAloneSections, termsMinutes,
 } from './specialtyTerms.js';
 
@@ -91,4 +91,18 @@ test('termsMinutes estimates reading time for 50 and 100 terms', () => {
   assert.equal(termsMinutes(50), 7);
   assert.equal(termsMinutes(100), 14);
   assert.equal(sectionMinutes([{ minutes: 2 }, { minutes: 3 }]), 5);
+});
+
+test('ownScriptSections reads a pasted script as it is, split into pages', () => {
+  assert.deepEqual(ownScriptSections('   '), []);
+  const one = ownScriptSections('Melaena is black stool.\nHaematemesis is vomiting blood.');
+  assert.equal(one.length, 1);
+  assert.deepEqual(one[0].paragraphs, ['Melaena is black stool.', 'Haematemesis is vomiting blood.']);
+  assert.equal(one[0].title, 'Your own script');
+  const long = Array.from({ length: 6 }, (_, i) => `Paragraph ${i} ${'word '.repeat(60)}`).join('\n\n');
+  const pages = ownScriptSections(long, 2);
+  assert.ok(pages.length >= 3, 'about 150 words a page');
+  assert.equal(pages[0].id, 'terms-3');
+  assert.match(pages[0].title, /of/u);
+  assert.equal(knownTextOf(pages, new Set(pages.map((p) => p.id))).split('Paragraph').length - 1, 6, 'every paragraph is sent for training');
 });

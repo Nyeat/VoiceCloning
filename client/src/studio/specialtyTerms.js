@@ -146,6 +146,40 @@ export function termsAloneSections(terms, startIndex = 0) {
   }));
 }
 
+// A lecturer's own Part 2 script, pasted as it is (owner 2026-12-02). It is
+// read like the generated one and sent with the recording, so training labels
+// those clips with it. Paragraphs = blank-line breaks (or lines, when there
+// are none); about this many words go on one reading page.
+export const MAX_OWN_SCRIPT_CHARS = 150_000;
+const OWN_SCRIPT_WORDS_PER_SECTION = 150;
+
+export function ownScriptSections(text, startIndex = 0) {
+  const raw = String(text || '').replace(/\r\n?/gu, '\n').slice(0, MAX_OWN_SCRIPT_CHARS).trim();
+  if (!raw) return [];
+  const blocks = /\n\s*\n/u.test(raw) ? raw.split(/\n\s*\n/u) : raw.split('\n');
+  const paragraphs = blocks.map(cleanSentence).filter(Boolean);
+  const groups = [];
+  let current = [];
+  let words = 0;
+  for (const paragraph of paragraphs) {
+    const count = wordCount([paragraph]);
+    if (current.length && words + count > OWN_SCRIPT_WORDS_PER_SECTION) {
+      groups.push(current);
+      current = [];
+      words = 0;
+    }
+    current.push(paragraph);
+    words += count;
+  }
+  if (current.length) groups.push(current);
+  return groups.map((group, offset) => section({
+    index: startIndex + offset,
+    title: groups.length > 1 ? `Your own script (${offset + 1} of ${groups.length})` : 'Your own script',
+    paragraphs: group,
+    terms: [],
+  }));
+}
+
 /** The text of the sections read while recording, in script order. */
 export function knownTextOf(sections, readIds) {
   return sections

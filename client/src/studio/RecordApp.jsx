@@ -53,11 +53,14 @@ function slug(text) {
 
 // ── Collected files ──────────────────────────────────────────────────────
 
-function TakeRow({ take, onRemove }) {
+// An uploaded file may come with the script that was read in it (owner
+// 2026-12-02): training then labels its clips with that text, not Whisper's guess.
+function TakeRow({ take, onRemove, onScript = null }) {
   const audioRef = useRef(null);
   const [playing, setPlaying] = useState(false);
+  const [scriptOpen, setScriptOpen] = useState(false);
   return (
-    <li className="flex items-center gap-3 px-4 py-2.5">
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2.5">
       <button
         type="button"
         onClick={() => {
@@ -79,9 +82,23 @@ function TakeRow({ take, onRemove }) {
           {take.levels?.tooLoud && <span className="ml-1 text-amber-700">· clipped</span>}
         </p>
       </div>
+      {onScript && (
+        <button type="button" onClick={() => setScriptOpen(!scriptOpen)} aria-expanded={scriptOpen} className={cn('shrink-0 rounded-lg px-2 py-1 text-xs font-medium', take.knownText ? 'bg-emerald-50 text-emerald-700' : 'text-slate-500 hover:bg-slate-100')}>
+          {take.knownText ? 'Script added' : 'Add script'}
+        </button>
+      )}
       <button type="button" onClick={onRemove} className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${take.label || take.file.name}`}>
         <Trash2 size={15} />
       </button>
+      {onScript && scriptOpen && (
+        <div className="basis-full">
+          <label className="block text-xs text-slate-600">
+            <span className="font-medium">Script read in this file (optional)</span>
+            <textarea rows={4} maxLength={150000} value={take.knownText || ''} onChange={(event) => onScript(event.target.value)} placeholder="Paste the exact text read in this recording, e.g. your own Part 2 medical-terms script." className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
+          </label>
+          <p className="text-[11px] text-slate-500">Training labels this file's clips with your text, so medical terms keep your spelling.</p>
+        </div>
+      )}
     </li>
   );
 }
@@ -176,7 +193,12 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
 
       <ul className="max-h-72 divide-y divide-slate-100 overflow-y-auto">
         {takes.map((take, index) => (
-          <TakeRow key={take.url} take={take} onRemove={() => setTakes((current) => current.filter((_, i) => i !== index))} />
+          <TakeRow
+            key={take.url}
+            take={take}
+            onRemove={() => setTakes((current) => current.filter((_, i) => i !== index))}
+            onScript={take.source === 'upload' ? (text) => setTakes((current) => current.map((item, i) => (i === index ? { ...item, knownText: text } : item))) : null}
+          />
         ))}
         {takes.length === 0 && <li className="px-5 py-6 text-center text-sm text-slate-500">Nothing yet — record a part or add a file.</li>}
       </ul>

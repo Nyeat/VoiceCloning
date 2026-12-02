@@ -67,6 +67,11 @@ export function ScriptReader({
   // speaker reads without hunting for lines. A page overlay, not the browser
   // Fullscreen API, so it also works on iPhone; recording carries on either way.
   const [fullScreen, setFullScreen] = useState(false);
+  // Auto-scroll (full screen only, owner 2026-12-02): the text moves up at a
+  // steady pace, 1 (slow) to 6 (fast), and stops at the end of the section.
+  const [autoScroll, setAutoScroll] = useState(false);
+  const [scrollSpeed, setScrollSpeed] = useState(3);
+  const textRef = useRef(null);
   const [visited, setVisited] = useState(() => new Set());
   const [parts, setParts] = useState(0);
   const recorderRef = useRef(null);
@@ -140,6 +145,37 @@ export function ScriptReader({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [go, active]);
+
+  // A new section always starts at its top (owner 2026-12-02).
+  useEffect(() => {
+    if (textRef.current) textRef.current.scrollTop = 0;
+  }, [index]);
+
+  useEffect(() => {
+    if (!fullScreen) setAutoScroll(false);
+  }, [fullScreen]);
+
+  // Pixels per second follow the text size, so a speed reads the same at any size.
+  useEffect(() => {
+    if (!autoScroll || !fullScreen) return undefined;
+    let frame = 0;
+    let last = 0;
+    let carry = 0;
+    function step(time) {
+      const box = textRef.current;
+      if (box) {
+        if (last) {
+          carry += ((time - last) / 1000) * fontSize * 0.15 * scrollSpeed;
+          const whole = Math.floor(carry);
+          if (whole > 0) { box.scrollTop += whole; carry -= whole; }
+        }
+        last = time;
+      }
+      frame = window.requestAnimationFrame(step);
+    }
+    frame = window.requestAnimationFrame(step);
+    return () => window.cancelAnimationFrame(frame);
+  }, [autoScroll, fullScreen, fontSize, scrollSpeed]);
 
   // Bigger text in full screen; the page behind does not scroll.
   useEffect(() => {
@@ -251,10 +287,21 @@ export function ScriptReader({
           </p>
           <h2 className="text-base font-semibold text-slate-900 sm:text-lg">{section.title}</h2>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
           {!live && headerAction}
           <Button variant="ghost" size="sm" onClick={() => setFontSize((size) => Math.max(16, size - 2))} aria-label="Smaller text">A−</Button>
           <Button variant="ghost" size="sm" onClick={() => setFontSize((size) => Math.min(fullScreen ? 44 : 30, size + 2))} aria-label="Larger text">A+</Button>
+          {fullScreen && (
+            <div className="flex items-center gap-0.5 rounded-lg border border-slate-200 px-0.5" role="group" aria-label="Auto-scroll">
+              <Button variant={autoScroll ? 'dark' : 'ghost'} size="sm" aria-pressed={autoScroll} onClick={() => setAutoScroll((on) => !on)} title="Scroll the text up at a steady pace">
+                {autoScroll ? <Pause size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />}
+                <span className="hidden sm:inline">Auto-scroll</span>
+              </Button>
+              <Button variant="ghost" size="sm" onClick={() => setScrollSpeed((speed) => Math.max(1, speed - 1))} disabled={scrollSpeed <= 1} aria-label="Scroll slower">−</Button>
+              <span className="w-4 text-center text-xs font-semibold tabular-nums text-slate-600" aria-label={`Scroll speed ${scrollSpeed} of 6`}>{scrollSpeed}</span>
+              <Button variant="ghost" size="sm" onClick={() => setScrollSpeed((speed) => Math.min(6, speed + 1))} disabled={scrollSpeed >= 6} aria-label="Scroll faster">+</Button>
+            </div>
+          )}
           <Button variant="ghost" size="sm" onClick={() => setFullScreen((on) => !on)} aria-label={fullScreen ? 'Exit full screen' : 'Full screen'} title={fullScreen ? 'Exit full screen (Esc)' : 'Full screen: bigger text, nothing else on screen'}>
             {fullScreen ? <Minimize2 size={16} aria-hidden="true" /> : <Maximize2 size={16} aria-hidden="true" />}
             <span className="hidden sm:inline">{fullScreen ? 'Exit' : 'Full screen'}</span>
@@ -292,6 +339,7 @@ export function ScriptReader({
           <ChevronLeft size={26} />
         </button>
         <div
+          ref={textRef}
           className="min-w-0 flex-1 touch-pan-y overflow-y-auto px-4 py-4 sm:py-5"
           style={{ fontSize: `${fontSize}px` }}
           onTouchStart={onTouchStart}
