@@ -3206,3 +3206,60 @@
   booked are off the line, so they no longer sit in Recording > To record (`superLine.js` positionOf).
   Tests: lambda studio index 32/32, workflow 36/36, client studio 54/54, esbuild syntax OK. Untested in a browser
   (no phone/desktop mic check yet). Staff test plan still lacks the lecturer test-slot screenshot. Freed ~40 GB on C:.
+
+## 2026-11-30 — Testing closes after last slot; full-screen reader; shared-GPU switch notice (1819158, NOT deployed)
+- Lecturer testing closes once their last test slot (published, ended after the voice's approval) is over:
+  `workflow.js` voiceAccess reason 'slots-over'; a new slot or newly approved voice reopens. Lecturer page hides the
+  tester/"Start testing now" and shows "Testing is closed" (`StudioApp.jsx` LecturerHome openToTest). Guard 403 text updated.
+- `ScriptReader.jsx`: Full screen button (fixed overlay, Esc exits, text >= 26 px, max 44).
+- Shared super-user GPU: `GET/POST admin/shared-gpu` (`index.js`, workflow recordSharedGpuPick/sharedGpuPickView,
+  state.sharedGpuPick); `VoiceTestBench.jsx` polls 15 s, pauses its own GPU polling and shows "Switched by another
+  super user <who> ... Switch back"; switch-back popup says why.
+- Checked: Nat's retrain cs-nathanael-ng_7 (11-26) re-sliced 279 clips, kept 270 (23.3 min): 915ea21 stale-clips fix works.
+- Tests: lambda studio + guard 85/85, client studio 50/50, studio vite build OK. Untested in a browser.
+- Merged origin/separate-containers-new (7834f4a user/mic picker, reset-off-To-record) into codex/staging-multi-user-scaling
+  as be7783a so deploying 1819158 does not revert it; tests 88/88 lambda, 54/54 client studio, studio build OK.
+  Staging state check: with the deployed line logic Nat (reset 17:13 SGT) is off "To record"; studio site redeployed 17:50.
+- DEPLOYED be7783a then 7c6f57d (Lambda dev + staging; studio site dev + staging, live App chunks checked for "Testing is
+  now closed", "Switched by another super user", "Exit full screen"). 7c6f57d: lecturer page after the last slot shows one
+  "Your test time is over / Testing is now closed" card (no "awaiting your test time ... test now", no "keep testing" in the
+  feedback form) - found while screenshotting a local preview. client studio 54/54, build OK.
+- Docs: Staff guide (https://claude.ai/artifact/3Me73LQas23QWSK27LZZPJ) - email sign-in, testing closes after last slot,
+  feedback ends nothing, 30-min warm-up, 60-min slot-move rule, early-test reuse, shared super-user GPU; 4 new screenshots.
+  Staff test plan (https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8) - rows 4A.12, 6A.13-15, 6C.6, 6E.4-5, 6A.10 fixed;
+  3 screenshots. Screenshots from a local preview (real studio handler, in-memory sample people), not staging.
+- 3rd commit (pushed, NOT deployed): lecturer slot header shows minutes left; testing early shows "Your test time starts at
+  <time> (in N min)... same GPU"; /me activeSlot = wf.activeSlotFor (was wf.currentSlot = first slot of ANYONE at that time,
+  so the 2nd person sharing a time saw no running slot). lambda studio 89/89 (new shared-time test), client 54/54, build OK.
+- 398854f (pushed, NOT deployed): lecturers test only before their FIRST slot or during a slot (owner: "either test before
+  first slot or during slot"); voiceAccess 'between-slots' (next booked: page "Your next test time is booked ... You can
+  test your voice again when it starts", no Start testing now) / 'slots-over'. lambda 89/89, client 54/54, build OK.
+  Staff guide + test plan text updated to match (6A.13 uses a lecturer with no slot yet; 6A.15, 6C.6 reworded).
+- d4740a7 (pushed, NOT deployed): wf.runFinished = every set approved + no test slot to come + each voice tested (slot over
+  or feedback). Super user's upload-for a finished person resets the old run on submit (Clean up log "new voice uploaded
+  for them"); refused while training/QC/slot to come. Reset button (Clean up + voice page, admin job canReset) uses the
+  same rule. Reset voices no longer testable/preloaded. Unsent uploads are not part of a run. lambda 91/91 (new index +
+  workflow tests), client 54/54, build OK. Docs: staff guide (upload rule, add slots any time), test plan row 4B.7.
+- 76bdab1 (pushed, NOT deployed; supersedes 398854f): lecturers test before, BETWEEN and during slots (gap = cold start
+  if the GPU stopped); closed only after the last booked slot; adding a slot reopens. Tester lists every approved voice
+  of theirs incl. reset runs, newest first with label (me.voices[].label), switch on their one GPU; slot warms newest.
+  Access is per person (since newest approval). lambda 92/92, client 54/54, build OK. Docs reverted to "between slots ok"
+  + all-voices note; test plan 4B.8 added, 6A.13/6A.15/6C.6 reworded.
+- 33e975d: mailer slotCancelled no longer says "test your voice any time" (pushed, NOT deployed). Docs: api.md
+  (me.voices/label/access reasons, upload-for reset, admin/shared-gpu); staff guide + test plan got a "testing early +
+  Voice menu with both voices" screenshot (local preview); test plan 6B.7 email text fixed.
+- DEPLOYED 33e975d (all of 40920f7..33e975d) dev + staging: deploy-lambda -Env dev|staging + studio site; live App chunks on
+  both checked for "min left", "Your test time starts at", "Switched by another super user", "Testing is now closed";
+  /api/studio/me answers 401 unsigned on both.
+
+## 2026-12-02 — Voice Studio: retrain a trained set on new audio
+- Super user, QC job page: "Retrain on new audio" card (set in review/approved/scheduled/failed). Upload new files
+  (>= 10 min), optionally tick focus reasons (same recipe rules as a QC retrain; none = base recipe) + training settings.
+  New audio goes to a fresh dataset folder (= next voice name); old recordings + trained voices stay (Trained versions,
+  Test any voice). Set -> queued, attempt+1, testingClosedAt cleared, lecturer page "Retraining", retrain email says
+  "new recordings"; History logs a "new audio" entry. Before: upload-for was refused while the voice was on the line.
+- Files: lambda/studio/workflow.js (startNewAudio, retrainWithNewAudio, deleteFeedback ignores pre-new-audio feedback),
+  index.js (POST admin/jobs/:id/new-audio[/submit], pending name reserved), mailer.js, client studioApi.js
+  (retrainWithNewAudio, shared putAll), StudioApp.jsx (NewAudioForm), RecordApp.jsx (export audioDuration).
+- Tests: lambda studio 85/85 (new workflow + route tests), client studio 54/54, studio build OK. UI not clicked through
+  in a browser. DEPLOYED Lambda + studio site dev + staging (uncommitted tree); live App chunks contain the new card.

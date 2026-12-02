@@ -466,6 +466,73 @@ export function reviewJob(job, { decision, reasons = [], notes = '', overrides =
   return job;
 }
 
+// ── New audio for a trained set (owner 2026-12-02) ───────────────────────
+// After training (in QC, approved, or failed) a super user may upload new
+// recordings for the same set and retrain on them. The new audio goes into a
+// fresh dataset folder under a new voice name, so the old recordings and every
+// voice trained before stay where they are (still testable as older versions).
+// The set itself goes back on the line, so the lecturer's page and the console
+// show "Retraining" and its stages again.
+export const NEW_AUDIO_STATUSES = Object.freeze(['review', 'approved', 'scheduled', 'failed']);
+
+function assertMayTakeNewAudio(job) {
+  if (job.recordingReopened) throw clientError(409, 'This person was reset for a new voice; upload a new set for them instead');
+  if (!NEW_AUDIO_STATUSES.includes(job.status)) {
+    throw clientError(409, 'New audio can replace a set only after training (in Quality check, approved or failed)');
+  }
+}
+
+/** Step 1: reserve a fresh dataset folder (= the next voice name) for the upload. */
+export function startNewAudio(job, { sourceExpName, now }) {
+  assertMayTakeNewAudio(job);
+  if (!sourceExpName) throw clientError(409, 'No free voice name is left for a retrain');
+  job.pendingAudio = { sourceExpName, at: iso(now) };
+  return job.pendingAudio;
+}
+
+/**
+ * Step 2: the files are in storage; retrain on them. `reasons` (the QC reasons)
+ * say what to focus on; with none, the new audio trains on the base recipe.
+ * The reviewer's explicit settings still win.
+ */
+export function retrainWithNewAudio(job, { files, totalSeconds = 0, reasons = [], notes = '', overrides = {}, actor, now }) {
+  assertMayTakeNewAudio(job);
+  const sourceExpName = job.pendingAudio?.sourceExpName;
+  if (!sourceExpName) throw clientError(409, 'Start the new upload again');
+  if (!Array.isArray(files) || files.length === 0) throw clientError(400, 'Upload at least one audio file');
+  const cleanReasons = [...new Set((Array.isArray(reasons) ? reasons : []).filter((reason) => reason in REJECT_REASONS))];
+  job.reviews.push({
+    attempt: job.attempt,
+    expName: job.expName,
+    decision: 'new audio',
+    reasons: cleanReasons,
+    notes: cleanText(notes, 1000),
+    reviewer: normalizeEmail(actor),
+    at: iso(now),
+    from: job.status,
+    previousSource: job.sourceExpName,
+  });
+  job.trainingConfig = cleanReasons.some((reason) => reason !== 'other')
+    ? retrainConfig({}, cleanReasons, overrides)
+    : { ...BASE_TRAINING_CONFIG, ...sanitizeTrainingConfig(overrides) };
+  job.files = files.map((file) => ({ name: file.name, bytes: Number(file.bytes) || 0, source: file.source || 'upload' }));
+  job.totalBytes = job.files.reduce((sum, file) => sum + file.bytes, 0);
+  job.totalSeconds = Math.round(Number(totalSeconds) || 0);
+  job.sourceExpName = sourceExpName;
+  job.expName = sourceExpName;
+  job.attempt += 1;
+  job.status = 'queued';
+  job.queuedAt = iso(now);
+  job.startedAt = null;
+  job.finishedAt = null;
+  job.error = '';
+  // A new voice is tested afresh; older feedback stays listed with the set.
+  job.testingClosedAt = null;
+  job.newAudioAt = iso(now);
+  delete job.pendingAudio;
+  return job;
+}
+
 export function requeueFailedJob(job, { nextExpName, now }) {
   if (job.status !== 'failed') throw clientError(409, 'Only a failed job can be retried');
   if (!nextExpName) throw clientError(409, 'No free voice name is left for a retry');
@@ -612,7 +679,9 @@ export function deleteFeedback(job, at) {
   const index = (job.feedback || []).findIndex((entry) => entry.at === at);
   if (!at || index < 0) throw clientError(404, 'That feedback is no longer there');
   const [removed] = job.feedback.splice(index, 1);
-  const own = job.feedback.filter((entry) => sameNtuPerson(entry.email, job.ownerEmail)).map((entry) => entry.at).sort();
+  // Feedback on a voice replaced by new audio does not count as testing the new one.
+  const own = job.feedback.filter((entry) => sameNtuPerson(entry.email, job.ownerEmail) && (!job.newAudioAt || entry.at >= job.newAudioAt))
+    .map((entry) => entry.at).sort();
   job.testingClosedAt = own[0] || null;
   return removed;
 }

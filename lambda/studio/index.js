@@ -121,7 +121,7 @@ export function createStudioService({
 } = {}) {
   async function takenVoiceNames(state) {
     const trained = await listVoices();
-    const studio = state.jobs.flatMap((job) => [job.expName, job.sourceExpName, ...job.attempts.map((a) => a.expName)]);
+    const studio = state.jobs.flatMap((job) => [job.expName, job.sourceExpName, job.pendingAudio?.sourceExpName, ...job.attempts.map((a) => a.expName)]);
     return [...new Set([...trained, ...studio].filter(Boolean))];
   }
 
@@ -1142,6 +1142,72 @@ export function createHandler({
             return null;
           });
           await maybeTick();
+          return ok(await adminView((await store.read()).state, email), {}, event);
+        }
+
+        // New audio for a trained set (owner 2026-12-02): reserve a fresh dataset
+        // folder (the next voice name) and presign the files into it. Old
+        // recordings and trained voices are untouched.
+        if (route === 'POST admin/jobs/:id/new-audio') {
+          const files = Array.isArray(body.files) ? body.files : [];
+          if (files.length === 0) throw wf.clientError(400, 'files array is required');
+          if (files.length > MAX_FILES) throw wf.clientError(400, `At most ${MAX_FILES} files per recording set`);
+          for (const file of files) {
+            if (!AUDIO_EXTS.has(path.extname(String(file?.name || '')).toLowerCase())) {
+              throw wf.clientError(400, `"${file?.name}" is not a supported audio file (WAV, MP3, M4A, FLAC or OGG)`);
+            }
+          }
+          const { result } = await updateState(store, async (state) => {
+            const job = wf.findJob(state, parts[2]);
+            if (!job) throw wf.clientError(404, 'Job not found');
+            const sourceExpName = nextVoiceName(job.ownerEmail, await service.takenVoiceNames(state), STUDIO_IDENTITY);
+            return wf.startNewAudio(job, { sourceExpName, now });
+          });
+          const uploads = [];
+          for (const file of files) {
+            const safeName = sanitizeFilename(file.name, 'recording');
+            const key = `training/datasets/${result.sourceExpName}/raw/${safeName}`;
+            const { url } = await service.presign(key, file.type || 'audio/wav');
+            uploads.push({ name: file.name, filename: safeName, key, url });
+          }
+          return ok({ uploads, voiceName: result.sourceExpName }, {}, event);
+        }
+
+        if (route === 'POST admin/jobs/:id/new-audio/submit') {
+          const { state: snapshot } = await store.read();
+          const pending = wf.findJob(snapshot, parts[2]);
+          if (!pending) throw wf.clientError(404, 'Job not found');
+          if (!pending.pendingAudio?.sourceExpName) throw wf.clientError(409, 'Start the new upload again');
+          const prefix = `training/datasets/${pending.pendingAudio.sourceExpName}/raw/`;
+          const keys = Array.isArray(body.keys) ? body.keys.map(String) : [];
+          if (keys.length === 0) throw wf.clientError(400, 'Upload at least one audio file');
+          if (keys.some((key) => !key.startsWith(prefix) || key.slice(prefix.length).includes('/'))) {
+            throw wf.clientError(400, 'Files must belong to this upload');
+          }
+          const files = [];
+          for (const key of keys) {
+            const found = await service.head(key);
+            if (found) files.push({ name: key.slice(prefix.length), bytes: Number(found.ContentLength || found.size || 0), source: 'upload' });
+          }
+          if (files.length === 0) throw wf.clientError(400, 'None of the files reached storage; please upload again');
+          const seconds = body.seconds && typeof body.seconds === 'object' ? body.seconds : {};
+          const totalSeconds = wf.assertEnoughAudio(Object.fromEntries(files.map((file) => [file.name, seconds[`${prefix}${file.name}`]])));
+          await updateState(store, (state) => {
+            const job = wf.findJob(state, parts[2]);
+            if (!job) throw wf.clientError(404, 'Job not found');
+            if (job.pendingAudio?.sourceExpName !== pending.pendingAudio.sourceExpName) throw wf.clientError(409, 'Another upload was started for this set; upload again');
+            wf.retrainWithNewAudio(job, {
+              files, totalSeconds, reasons: body.reasons, notes: body.notes, overrides: body.overrides || {}, actor: email, now,
+            });
+            return null;
+          });
+          await service.tick({ force: true }).catch((error) => console.warn('[studio] tick after new audio failed', error.message));
+          const { state } = await store.read();
+          const job = wf.findJob(state, parts[2]);
+          if (!job.fixture && ['queued', 'training'].includes(job.status)) {
+            const estimate = wf.estimateQueue(state, { now: clock(), env }).find((entry) => entry.jobId === job.id) || null;
+            await service.notify(job.id, 'retraining', job.ownerEmail, templates.retraining({ job, estimate, env, newAudio: true }));
+          }
           return ok(await adminView((await store.read()).state, email), {}, event);
         }
 

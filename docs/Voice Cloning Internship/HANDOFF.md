@@ -3,24 +3,24 @@
 Last updated: 2026-11-30
 
 ## Current State
-
 - 11-17..11-21 (CHANGELOG): training login redesign, GPU wait popups, coordinator overflow/dwell/boot retry, scale-in 30 min
   (fixed GPU idle-off 40), GPU_PAUSED, LT v42 default (v41 rollback); training site GPU belongs to the starting account (7b8c964).
 - 11-20/21 Voice Studio live (10cd835..07b0494/4227e31, CHANGELOG 11-21): sessions->queue->QC->test slots, email sign-in,
   lecturer page, VoiceTestBench, reminders, console stages/withdraw/reset, fixtures only for STUDIO_FIXTURE_VIEWERS; GPU slot
   holds + super-user lockout (shared/studioGpuGuard); coordinator owners reserved:studio (hard) / held:studio (soft).
-- 11-23 Voice Studio redesign + later fixes (CHANGELOG 11-23, through 93835dd): approved voice before test slot, upload for someone, open recording, edit moves slot GPU, warm-up ensures profile, past slots hidden.
-  11-23 later (32f6e35, DEPLOYED dev+staging 17:25 SGT): Staff availability (override + taken/free-again emails, hand-off, undo), Upload for anyone, Delete stale uploads, 12 dummies re-seeded. Staging again has open recording.
-  Dev has all; STAGING was overwritten 16:33 SGT by a teammate's unpushed tree ("To record" list) -> his work merged in 5acac14; redeploy staging next. Email needs the LKC mailbox (TODO).
+- 11-23 Voice Studio redesign + staff availability, upload for anyone (93835dd, 32f6e35; CHANGELOG 11-23).
 - 11-24 6d039c8 DEPLOYED dev+staging: account-based availability, one-time recording page, QC test tab, slide-text cleanup, Tools > Clean up, GPU warm-up 30 min, slot moves warm at once, line map follows real test slots, retest after feedback, email via SES (blocked: needs admin; CHANGELOG 11-24). Withdraw = person's voice (sets, test slots; recording sessions stay), no Restore (66cb319 DEPLOYED); Reset for a new voice + one run per person + re-record = withdraw (68dce37 DEPLOYED); Reset only after approved+tested, Clear log (7ba19c3 DEPLOYED); sessions = staff + emails only, Reset in Clean up, retrain email (429476c + ac981d3 DEPLOYED, CHANGELOG 11-24).
 - 11-25 ALL DEPLOYED at d2cdb84: held slot edits, SES sender, broken voices -> VOICE_FAILED after 2 failures, one person one
   GPU, >= 10 min audio, feedback after slot, no stale clips. Staging GPU hand-edit backup /home/ubuntu/hand-edits-backup-20261125/.
 - 11-26/27 7894c30, e1c42cd DEPLOYED: multiple test slots; feedback closes nothing; staff guide re-shot (CHANGELOG 11-26/27).
 - 11-30 4b7df5a + 1ddab62 (emails) DEPLOYED dev + staging: lecturers sign in by typing an email only (no password,
   no Google); super-user addresses refused (Microsoft). Staff test plan: https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8. Next: staff run it.
+- 11-30 DEPLOYED dev + staging at 33e975d: full-screen reader, shared super-user GPU notice, testing closed after last slot,
+  slot min-left + early-test start time, shared-time slot fix,
+  upload-for resets a finished run, test before/between/during slots, all-voices tester. Docs (staff guide + test plan) match 33e975d.
   Studio mobile pass (both roles) DEPLOYED studio client dev + staging; checked 320/375/768 px (CHANGELOG 11-30).
-  11-30 7834f4a DEPLOYED dev + staging: user dropdown (new emails ok) for bookings/uploads, mic picker before recording,
-  reset people off To record (CHANGELOG 11-30).
+  11-30 7834f4a DEPLOYED: user dropdown for bookings/uploads, mic picker, reset people off To record (CHANGELOG 11-30).
+  12-02 DEPLOYED Lambda + studio site dev + staging (uncommitted): QC job page "Retrain on new audio" (CHANGELOG 12-02).
   11-30 later DEPLOYED Lambda + studio client dev + staging, committed: feedback delete, email-typo hint, Clean up = Reset/Withdraw
   only, line map = real stage first, code super users list voices, no inference GPU from training, slot move keeps GPU if next slot < 60 min.
 - One tree: Dev `separate-containers-new` = Staging `codex/staging-multi-user-scaling` (same commit); runtime

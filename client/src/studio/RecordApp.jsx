@@ -37,7 +37,7 @@ const MIN_SUBMIT_MINUTES = 10;
 const PART_ONE_TAKE = { name: 'guided-reading', label: 'Part 1 · Guided reading', part: 1 };
 const PART_TWO_TAKE = { name: 'specialty-terms', label: 'Part 2 · Specialty terms', part: 2 };
 
-function audioDuration(url) {
+export function audioDuration(url) {
   return new Promise((resolve) => {
     const audio = new Audio();
     audio.preload = 'metadata';

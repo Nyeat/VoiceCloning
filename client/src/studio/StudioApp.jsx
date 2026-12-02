@@ -10,7 +10,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   CalendarClock, CheckCircle2, ChevronLeft, ChevronRight, Loader2, Mic2, RefreshCw, ShieldCheck,
-  Star, ThumbsDown, ThumbsUp, Trash2, UserPlus, X,
+  Star, ThumbsDown, ThumbsUp, Trash2, Upload, UserPlus, X,
 } from 'lucide-react';
 import { PostLoginRedirectHandler, ProtectedRoute } from '@/auth/AppAuthGate';
 import { useAuth } from '@/auth/useAuth';
@@ -19,7 +19,7 @@ import { GpuStatusProvider } from '@/lib/gpuStatus.jsx';
 import { cn } from '@/lib/utils';
 import { getMyVoiceProfiles } from '@/services/api';
 import VoiceTestBench from './VoiceTestBench.jsx';
-import { RecordWorkspace } from './RecordApp.jsx';
+import { RecordWorkspace, audioDuration } from './RecordApp.jsx';
 import { TrainingSettings, trainingSettingsPayload } from './TrainingSettings.jsx';
 import { FaqList, FaqPage } from './ConsentAndFaq.jsx';
 import { saveStudioSession } from '@/auth/studioSession.js';
@@ -29,7 +29,7 @@ import {
 } from './slotCalendar.js';
 import {
   addSlot, addSuperuser, cancelJob, sendTestEmail, deleteFeedback, deleteSlot, discardSlotChanges, editSlot, errorText, formatRange, formatSgt, getMe, getOverview,
-  googleSignIn, emailSignIn, publishSlots, relativeFromNow, removeSuperuser, renameSuperuser, resetPerson, retryJob, reviewJob,
+  googleSignIn, emailSignIn, publishSlots, relativeFromNow, removeSuperuser, renameSuperuser, resetPerson, retryJob, retrainWithNewAudio, reviewJob,
   sendFeedback,
 } from './studioApi.js';
 import {
@@ -165,6 +165,97 @@ function ReviewForm({ job, reasons, maxAttempts, onAction }) {
   );
 }
 
+// After training (QC, approved or failed) a super user may upload new audio
+// for the set and retrain on it (owner 2026-12-02). The new audio trains a new
+// voice version; old recordings and voices stay, testable under Trained versions.
+const NEW_AUDIO_STATUSES = ['review', 'approved', 'scheduled', 'failed'];
+const MIN_NEW_AUDIO_MINUTES = 10;
+
+function NewAudioForm({ job, reasons, onAction }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState([]);
+  const [picked, setPicked] = useState([]);
+  const [notes, setNotes] = useState('');
+  const [settings, setSettings] = useState({});
+  const [progress, setProgress] = useState(null);
+  const effective = { ...settings, skipDenoise: settings.skipDenoise ?? !picked.includes('noisy') };
+  if (!NEW_AUDIO_STATUSES.includes(job.status) || job.recordingReopened) return null;
+  const totalSeconds = items.reduce((sum, item) => sum + (item.duration || 0), 0);
+  const enough = totalSeconds >= MIN_NEW_AUDIO_MINUTES * 60;
+
+  async function addFiles(list) {
+    const added = [];
+    for (const file of Array.from(list || [])) {
+      const url = URL.createObjectURL(file);
+      added.push({ file, duration: await audioDuration(url) });
+      URL.revokeObjectURL(url);
+    }
+    setItems((prev) => [...prev, ...added]);
+  }
+
+  async function send() {
+    setProgress(0);
+    const done = await onAction(() => retrainWithNewAudio(job.id, items, {
+      reasons: picked, notes, overrides: trainingSettingsPayload(effective), onProgress: setProgress,
+    }));
+    setProgress(null);
+    if (done) { setOpen(false); setItems([]); setPicked([]); setNotes(''); setSettings({}); }
+  }
+
+  return (
+    <Card className="p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 className="font-semibold text-slate-900">Retrain on new audio</h3>
+          <p className="mt-1 text-sm text-slate-600">Upload new recordings for {who(job)} and train a new version. This voice ({job.expName}) and its recordings stay.</p>
+        </div>
+        <Button variant="outline" size="sm" aria-expanded={open} onClick={() => setOpen(!open)}><Upload size={13} /> {open ? 'Close' : 'Upload new audio'}</Button>
+      </div>
+      {open && (
+        <div className="mt-3 space-y-3">
+          <label className="block text-sm text-slate-700">
+            <span className="font-medium">Audio files (WAV, MP3, M4A, FLAC or OGG; at least {MIN_NEW_AUDIO_MINUTES} min in total)</span>
+            <input type="file" multiple accept=".wav,.mp3,.m4a,.flac,.ogg,audio/*" className="mt-1 block w-full text-sm" onChange={(event) => { addFiles(event.target.files); event.target.value = ''; }} />
+          </label>
+          {items.length > 0 && (
+            <ul className="max-h-40 space-y-1 overflow-y-auto text-xs text-slate-600">
+              {items.map((item, index) => (
+                <li key={`${item.file.name}-${index}`} className="flex items-center justify-between gap-2 [overflow-wrap:anywhere]">
+                  <span>{item.file.name} · {Math.round(item.duration / 60 * 10) / 10} min · {formatBytes(item.file.size)}</span>
+                  <button type="button" className="shrink-0 text-slate-400 hover:text-rose-600" aria-label={`Remove ${item.file.name}`} onClick={() => setItems(items.filter((_, i) => i !== index))}><X size={13} /></button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className={cn('text-xs', enough ? 'text-emerald-700' : 'text-slate-500')}>{Math.round(totalSeconds / 6) / 10} min of {MIN_NEW_AUDIO_MINUTES} min needed</p>
+          <p className="text-sm font-medium text-slate-800">What should the retrain focus on? (optional)</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {Object.entries(reasons).map(([key, label]) => (
+              <label key={key} className="flex min-h-9 items-center gap-2.5 text-sm text-slate-700">
+                <input type="checkbox" className="h-4 w-4 shrink-0" checked={picked.includes(key)} onChange={(event) => setPicked(event.target.checked ? [...picked, key] : picked.filter((item) => item !== key))} />
+                {label}
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-slate-500">Nothing ticked trains the new audio on the standard recipe. Ticks adjust it the same way as a QC retrain.</p>
+          <details className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm">
+            <summary className="cursor-pointer py-1 text-xs font-semibold text-slate-600">Training settings (optional)</summary>
+            <div className="mt-2"><TrainingSettings
+              value={effective}
+              onChange={(next) => setSettings((prev) => ({ ...prev, ...next, skipDenoise: next.skipDenoise === effective.skipDenoise ? prev.skipDenoise : next.skipDenoise }))}
+            /></div>
+          </details>
+          <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="Notes (optional, kept in History)" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+          {['approved', 'scheduled'].includes(job.status) && <Notice tone="warn" className="text-xs">The set goes back to training, then Quality check. Approve the new version before {who(job)}'s next test slot.</Notice>}
+          <Button variant="dark" disabled={!enough || progress !== null} onClick={send}>
+            {progress !== null ? `Uploading ${Math.round(progress * 100)}%` : 'Upload and retrain'}
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 function SlotHint({ job, overview }) {
   const navigate = useNavigate();
   if (job.status !== 'approved') return null;
@@ -260,6 +351,7 @@ function JobDetail({ overview, onAction, line }) {
             </Card>
           )}
           <ReviewForm job={job} reasons={overview.rejectReasons} maxAttempts={overview.maxAttempts} onAction={onAction} />
+          <NewAudioForm job={job} reasons={overview.rejectReasons} onAction={onAction} />
           <SlotHint job={job} overview={overview} />
           <Card className="p-5">
             <h3 className="font-semibold text-slate-900">Lecturer feedback</h3>

@@ -1,13 +1,17 @@
 # Active TODO
 
+- [ ] Live-test "Retrain on new audio" (2026-12-02, deployed dev + staging) on a real approved set: upload >= 10 min, pick a
+  focus -> set shows Training/Retraining for lecturer + console, old version still under Trained versions, new one lands in QC.
+
+- [ ] Live-check 33e975d on staging (deployed 2026-11-30; test plan rows 4A.12, 4B.7-8, 6A.13-15, 6C.6, 6E.4-5): lecturer after last slot sees "Testing is closed";
+  reader Full screen on phone + desktop; two super users on different voices -> "Switched by another super user".
+
 - [ ] Check 7834f4a on staging: mic picker switches device on phone + desktop; user dropdown books a not-yet-signed-up
   email (staff test plan has both checks + the lecturer test-slot screenshot since 2026-11-30).
 
 - [ ] Staff run the Voice Studio test plan on staging (https://claude.ai/artifact/AQCfdwukkjcN1LWG8FDzk8, 2026-11-30);
   fix what fails. Email-only sign-in (deployed 4b7df5a) is unverified by design: revisit before real lecturers use it.
 
-- [ ] Retry Nat's set (cs-nathanael-ng_5, 25-min WAV) now that 915ea21 is deployed; check the log shows slicing (not
-  "sliced audio already exists") and the quality gate passes.
 - [ ] Live-test the broken-voice path (28eca7d): book a slot for a voice that cannot speak -> after 2 failures the
   slot shows "Voice not loaded" (super user) / "reported to the team" (lecturer), GPU released, one admin email, banner.
 - [ ] Worker (next AMI): boot warm-up should report a failed claimed voice instead of exit 1 (no restart loop, no

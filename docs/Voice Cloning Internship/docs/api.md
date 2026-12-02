@@ -211,7 +211,17 @@ recording access, test slot), `POST submissions` (needs consent + an open record
 `GET voices/:voice/access`, `GET|POST|DELETE voices/:voice/pronunciations`, `POST voices/:voice/pronunciations/apply`.
 Super users (`admin/...`): `GET overview`, `POST tick`, `POST jobs/:id/review|retry|cancel|request-recordings`,
 `POST slots` (kind recording|test), `PUT|DELETE slots/:id`, `POST slots/publish`, `POST|PUT|DELETE superusers[/:email]`.
+`POST admin/jobs/:id/new-audio` { files[] } -> `{ uploads, voiceName }` (fresh dataset folder = next voice name; set in
+review|approved|scheduled|failed), then `POST admin/jobs/:id/new-audio/submit` { keys, seconds, reasons[], notes, overrides }
+(>= 10 min) -> set back to queued, attempt+1, retrain email; older recordings and voices kept.
 `/voice-profile/mine?scope=studio` lists the voices the caller may use right now.
+`GET me` also returns `voices[]` = { voiceName, label, access: { allowed, reason } } for every approved voice of theirs
+(reset runs too, newest first) and `activeSlot` = their own running slot. Access reasons: `in-slot`, `on-demand` (before,
+between or with a slot still booked), `slots-over` (last booked slot over; a new slot or newly approved voice reopens),
+`not-approved`. `POST submissions` with `forEmail` (super user) for a person whose run is finished (approved, no test
+slot to come, a slot over or feedback sent) resets that run on submit; refused (409) while anything is on the line.
+Shared super-user GPU: `GET admin/shared-gpu` / `POST admin/shared-gpu` { voiceName } -> `{ pick: { voiceName, at, byMe, who } }`
+(the last voice a super user picked; the tester shows "Switched by another super user").
 
 ## Streaming / Socket Paths
 

@@ -596,3 +596,43 @@ test('reset a finished person: nothing withdrawn, recording opens, a new set is 
   busy.status = 'review';
   assert.throws(() => wf.resetPerson(state, 'b@ntu.edu.sg'), /withdraw it instead/u);
 });
+
+test('new audio retrains a trained set on a fresh dataset and keeps the old voice', () => {
+  const state = wf.emptyState();
+  const a = job(state, 'a1', 'a@ntu.edu.sg', 0);
+  wf.markTrainingStarted(a, { now: T0 });
+  wf.markTrainingFinished(state, a, { ok: true, now: T0 + 30 * MIN });
+  wf.reviewJob(a, { decision: 'approve', reviewer: 'su@ntu.edu.sg', now: T0 + 40 * MIN });
+  wf.addFeedback(a, { email: 'a@ntu.edu.sg', rating: 3, comment: 'meh', now: T0 + 50 * MIN });
+  assert.ok(a.testingClosedAt);
+
+  assert.throws(() => wf.retrainWithNewAudio(a, { files: [{ name: 'x.wav' }], actor: 'su@ntu.edu.sg', now: T0 }), /Start the new upload/u);
+  wf.startNewAudio(a, { sourceExpName: 'a_2', now: T0 + 60 * MIN });
+  wf.retrainWithNewAudio(a, {
+    files: [{ name: 'new.wav', bytes: 10 }], totalSeconds: 700, reasons: ['mispronounces'], notes: 'louder room', actor: 'su@ntu.edu.sg', now: T0 + 61 * MIN,
+  });
+  assert.equal(a.status, 'queued');
+  assert.equal(a.attempt, 2);
+  assert.equal(a.expName, 'a_2');
+  assert.equal(a.sourceExpName, 'a_2', 'trains on the new recordings only');
+  assert.deepEqual(a.files.map((file) => file.name), ['new.wav']);
+  assert.equal(a.trainingConfig.gptEpochs, 23, 'focus follows the picked reason');
+  assert.equal(a.trainingConfig.sovitsEpochs, wf.BASE_TRAINING_CONFIG.sovitsEpochs, 'recipe starts from base, not the old run');
+  assert.equal(a.testingClosedAt, null, 'the new voice is tested afresh');
+  assert.equal(a.pendingAudio, undefined);
+  assert.equal(a.reviews.at(-1).decision, 'new audio');
+  assert.equal(a.reviews.at(-1).previousSource, 'a1-voice');
+  assert.deepEqual(wf.studioTrainedVoices(state).map((voice) => voice.expName), ['a1-voice'], 'old voice still listed');
+  // Old feedback does not mark the new voice as tested.
+  wf.addFeedback(a, { email: 'a@ntu.edu.sg', rating: 5, comment: 'better', now: T0 + 200 * MIN });
+  wf.deleteFeedback(a, a.feedback.at(-1).at);
+  assert.equal(a.testingClosedAt, null);
+
+  // Only after training: not while it is queued/training again.
+  assert.throws(() => wf.startNewAudio(a, { sourceExpName: 'a_3', now: T0 }), /only after training/u);
+  // No focus picked: the base recipe plus explicit settings.
+  a.status = 'failed';
+  wf.startNewAudio(a, { sourceExpName: 'a_3', now: T0 });
+  wf.retrainWithNewAudio(a, { files: [{ name: 'n.wav' }], overrides: { gptEpochs: 20 }, actor: 'su@ntu.edu.sg', now: T0 });
+  assert.deepEqual(a.trainingConfig, { ...wf.BASE_TRAINING_CONFIG, gptEpochs: 20 });
+});

@@ -27,20 +27,11 @@ export async function googleSignIn(credential) {
   return (await api.post('/studio/auth/google', { credential }, { vcsOptionalAuth: true })).data;
 }
 
-/**
- * Uploads the files straight to S3 (presigned PUT), then submits the set,
- * which queues training. onProgress(fraction) reports overall bytes sent.
- */
-export async function uploadAndSubmit(jobId, items, { onProgress } = {}) {
-  const files = items.map((item) => item.file);
-  const { uploads } = (await api.post(`/studio/submissions/${enc(jobId)}/presign`, {
-    files: files.map((file) => ({ name: file.name, type: file.type || 'audio/wav', size: file.size })),
-  })).data;
+// Three at a time: fast, without saturating a lecturer's uplink.
+async function putAll(uploads, files, onProgress) {
   const total = files.reduce((sum, file) => sum + file.size, 0) || 1;
   const sentByIndex = new Array(files.length).fill(0);
   const report = () => onProgress?.(sentByIndex.reduce((a, b) => a + b, 0) / total);
-
-  // Three at a time: fast, without saturating a lecturer's uplink.
   let next = 0;
   async function worker() {
     while (next < uploads.length) {
@@ -52,6 +43,36 @@ export async function uploadAndSubmit(jobId, items, { onProgress } = {}) {
     }
   }
   await Promise.all([worker(), worker(), worker()]);
+}
+
+/**
+ * Super user: replace a trained set's audio and retrain on it (owner 2026-12-02).
+ * items = [{ file, duration }]; reasons/overrides say what the retrain focuses on.
+ * The old recordings and voices stay; the set goes back on the line.
+ */
+export async function retrainWithNewAudio(jobId, items, { reasons = [], notes = '', overrides = {}, onProgress } = {}) {
+  const files = items.map((item) => item.file);
+  const { uploads } = (await api.post(`/studio/admin/jobs/${enc(jobId)}/new-audio`, {
+    files: files.map((file) => ({ name: file.name, type: file.type || 'audio/wav', size: file.size })),
+  })).data;
+  await putAll(uploads, files, onProgress);
+  const seconds = {};
+  uploads.forEach((upload, index) => { seconds[upload.key] = Math.round(Number(items[index].duration) || 0); });
+  return (await api.post(`/studio/admin/jobs/${enc(jobId)}/new-audio/submit`, {
+    keys: uploads.map((u) => u.key), seconds, reasons, notes, overrides,
+  })).data;
+}
+
+/**
+ * Uploads the files straight to S3 (presigned PUT), then submits the set,
+ * which queues training. onProgress(fraction) reports overall bytes sent.
+ */
+export async function uploadAndSubmit(jobId, items, { onProgress } = {}) {
+  const files = items.map((item) => item.file);
+  const { uploads } = (await api.post(`/studio/submissions/${enc(jobId)}/presign`, {
+    files: files.map((file) => ({ name: file.name, type: file.type || 'audio/wav', size: file.size })),
+  })).data;
+  await putAll(uploads, files, onProgress);
 
   const sources = {};
   // Measured length of each file: the server needs at least 10 minutes in total.

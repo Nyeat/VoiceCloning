@@ -388,6 +388,9 @@ These live in runtime configuration and will not appear in any branch diff:
   two outcomes: **Approve** (→ assign test slot) or **Retrain** on the same audio (reasons ticked adjust the recipe).
   The current "Ask for new recordings" action in `ReviewForm` (`requestRecordings`) is dropped from QC in the
   train-line console.
+- 2026-12-02 (owner) — a trained set (QC, approved or failed) may also be **retrained on new audio** by a super user,
+  with optional focus reasons. New audio = fresh dataset + new voice name; old recordings/voices are kept; the set goes
+  back on the line (lecturer sees Retraining); a test slot loads it only once re-approved.
 - 2026-11-23 (owner) — recording sessions: the lecturer's email and name are **optional**. Blank = a free session
   (green on the calendar, nobody emailed); an email filled in = booked for that lecturer (red); dashed outline =
   draft. A given email must look like one (the server used to accept "asd"). "Run by" holds **several staff**

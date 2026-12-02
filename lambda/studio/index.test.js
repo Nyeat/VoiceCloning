@@ -810,3 +810,44 @@ test('lecturer page follows a retest: feedback after the slot, then the new slot
   assert.equal(page.activeSlot, null);
   assert.equal(page.testedSlot.start, at(120), 'retest over: feedback asked for this one');
 });
+
+test('super user uploads new audio for an approved set: retrains, status updates, old voice kept', async () => {
+  const h = harness();
+  const alice = 'alice@ntu.edu.sg';
+  const boss = 'boss@ntu.edu.sg';
+  const a1 = await submit(h, alice, 'Lecture voice');
+  h.advance(31);
+  h.finishWorker('alice');
+  await h.call(boss, 'POST', 'admin/tick');
+  assert.equal((await h.call(boss, 'POST', `admin/jobs/${a1}/review`, { decision: 'approve' })).status, 200);
+  assert.equal((await h.call(alice, 'GET', 'me')).body.jobs[0].status, 'ready');
+
+  assert.equal((await h.call(alice, 'POST', `admin/jobs/${a1}/new-audio`, { files: [{ name: 'n.wav' }] })).status, 403, 'super users only');
+  assert.equal((await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio`, { files: [{ name: 'n.txt' }] })).status, 400);
+  const started = await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio`, { files: [{ name: 'new take.wav', type: 'audio/wav' }] });
+  assert.equal(started.status, 200, JSON.stringify(started.body));
+  const keys = started.body.uploads.map((u) => u.key);
+  assert.ok(keys[0].startsWith(`training/datasets/${started.body.voiceName}/raw/`));
+  assert.notEqual(started.body.voiceName, 'alice', 'a fresh dataset folder, old recordings untouched');
+  assert.equal((await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio/submit`, { keys: ['training/datasets/alice/raw/x.wav'], seconds: {} })).status, 400, 'old folder refused');
+  assert.equal((await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio/submit`, withAudio(keys, 60))).status, 400, 'needs 10 minutes');
+
+  const done = await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio/submit`, { ...withAudio(keys), reasons: ['robotic'] });
+  assert.equal(done.status, 200, JSON.stringify(done.body));
+  const job = done.body.jobs.find((j) => j.id === a1);
+  assert.equal(job.status, 'training', 'dispatched straight away');
+  assert.equal(h.started.at(-1).expName, started.body.voiceName);
+  assert.equal(h.started.at(-1).config.sourceExpName, started.body.voiceName);
+  assert.ok(h.sent.some((m) => m.to.includes(alice) && /being retrained/u.test(m.subject)), 'lecturer told');
+  const mine = (await h.call(alice, 'GET', 'me')).body.jobs[0];
+  assert.equal(mine.status, 'training');
+  assert.equal(mine.attempt, 2, 'their page shows Retraining');
+  const voices = (await h.call(boss, 'GET', 'admin/overview')).body;
+  assert.ok(JSON.stringify(voices).includes('"alice"'), 'old voice still listed');
+
+  // Training the new audio lands back in QC.
+  h.advance(31);
+  h.finishWorker(started.body.voiceName);
+  const tick = await h.call(boss, 'POST', 'admin/tick');
+  assert.equal(tick.body.jobs.find((j) => j.id === a1).status, 'review');
+});
