@@ -116,4 +116,4 @@ CONTRADICTION: lecture badge `cs-nathanael-ng` vs `client/env/staging/gi.env` `d
 3. Faculty publishing: start the Dev GPU, publish two profiles across two lecture categories, confirm
    Dev and Staging resolve the same pair, then settle the `gi.env` vs lecture-badge contradiction.
 4. Open Dev GI after starting its GPU; ask an administrator for CloudTrail attribution and orphan cleanup.
-Also open (BUGS.md): the Faculty full-screen "Starting the GPU" modal blocks authoring while capacity warms. Undeployed: studio reset/test-slot rules (CHANGELOG 2026-12-04).
+Also open (BUGS.md): the Faculty full-screen "Starting the GPU" modal blocks authoring while capacity warms.

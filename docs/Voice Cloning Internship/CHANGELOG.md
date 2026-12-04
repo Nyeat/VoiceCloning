@@ -3308,3 +3308,5 @@
   studio build OK. NOT deployed; not tried in a browser.
 - Follow-up (owner): only published test slots count as "still testing"; draft slots never block a reset, are
   removed by it and named in `trainAgainWarning`. Test added; lambda studio 89 pass / same 4 sign-in fails. NOT deployed.
+- DEPLOYED bd7a3b0 dev + staging (~14:45 SGT): deploy-lambda -Env dev|staging + studio site; live App chunks on both
+  contain the new confirm text. Pushed to separate-containers-new + codex/staging-multi-user-scaling. Not clicked through in a browser.
