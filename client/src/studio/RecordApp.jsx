@@ -19,7 +19,7 @@ import { sectionMinutes } from './specialtyTerms.js';
 import { resolveKnownText, uploadScriptChoices, uploadsMissingScript } from './uploadScript.js';
 import { shouldNudgePartTwo } from './submitFlow.js';
 import {
-  createSubmission, errorText, formatSgt, getMe, getOverview, relativeFromNow, uploadAndSubmit, withdrawSubmission,
+  createSubmission, errorText, formatSgt, getMe, getOverview, relativeFromNow, uploadAndSubmit, withdrawSubmission, needsTrainAgainConfirm,
 } from './studioApi.js';
 import {
   Button, Card, Header, Notice, SignInScreen, StatusPill, formatBytes, formatDuration,
@@ -386,6 +386,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
   const [me, setMe] = useState(null);
   const [takes, setTakes] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  const [slotConfirm, setSlotConfirm] = useState(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(null);
@@ -421,15 +422,25 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
     return () => window.removeEventListener('beforeunload', warn);
   }, [takes.length, submitted]);
 
-  async function submit(label, trainingConfig = null, forPerson = null) {
+  async function submit(label, trainingConfig = null, forPerson = null, confirmed = false) {
     setSubmitting(true);
     setError('');
+    setSlotConfirm(null);
     setProgress(0);
     try {
       if (consentMissing) { setConsentOpen(true); throw new Error('Please accept the consent form first.'); }
-      const { jobId } = await createSubmission({
-        label, name: auth.user?.name || '', specialty: specialty.trim(), consent: needsConsent ? consent : null, trainingConfig, forPerson,
-      });
+      let created;
+      try {
+        created = await createSubmission({
+          label, name: auth.user?.name || '', specialty: specialty.trim(), consent: needsConsent ? consent : null, trainingConfig, forPerson, confirmed,
+        });
+      } catch (err) {
+        // Their approved voice is untested, or feedback is in but test slots are still booked: ask first.
+        if (!needsTrainAgainConfirm(err)) throw err;
+        setSlotConfirm({ message: errorText(err), args: [label, trainingConfig, forPerson] });
+        return;
+      }
+      const { jobId } = created;
       // Recorded takes carry their part's script; uploads only a pasted one.
       const items = takes.map((take) => ({ ...take, knownText: resolveKnownText(take) }));
       const view = await uploadAndSubmit(jobId, items, { onProgress: setProgress });
@@ -511,6 +522,15 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
           </Notice>
         )}
         {error && <Notice tone="error">{error}</Notice>}
+        {slotConfirm && (
+          <Notice tone="warn" className="space-y-2">
+            <p>{slotConfirm.message}</p>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="dark" size="sm" disabled={submitting} onClick={() => submit(...slotConfirm.args, true)}>Confirm and submit</Button>
+              <Button variant="ghost" size="sm" onClick={() => setSlotConfirm(null)}>Not now</Button>
+            </div>
+          </Notice>
+        )}
         {consentMissing && (
           <Notice tone="warn" className="flex flex-wrap items-center justify-between gap-3">
             <span>Please read and accept the consent form before recording or uploading.</span>

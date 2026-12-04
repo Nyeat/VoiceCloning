@@ -7,10 +7,11 @@ const enc = encodeURIComponent;
 export const getMe = () => api.get('/studio/me').then((res) => res.data);
 
 // consent: the record the lecturer accepted (super users send none).
-export async function createSubmission({ label, name, specialty = '', consent = null, trainingConfig = null, forPerson = null }) {
+export async function createSubmission({ label, name, specialty = '', consent = null, trainingConfig = null, forPerson = null, confirmed = false }) {
   return (await api.post('/studio/submissions', {
     label, name, ...(specialty ? { specialty } : {}), ...(consent ? { consent } : {}), ...(trainingConfig ? { trainingConfig } : {}),
     ...(forPerson?.email ? { forEmail: forPerson.email, forName: forPerson.name || '' } : {}),
+    ...(confirmed ? { confirmed: true } : {}),
   })).data;
 }
 
@@ -50,10 +51,10 @@ async function putAll(uploads, files, onProgress) {
  * items = [{ file, duration }]; reasons/overrides say what the retrain focuses on.
  * The old recordings and voices stay; the set goes back on the line.
  */
-export async function retrainWithNewAudio(jobId, items, { reasons = [], notes = '', overrides = {}, onProgress } = {}) {
+export async function retrainWithNewAudio(jobId, items, { reasons = [], notes = '', overrides = {}, onProgress, confirmed = false } = {}) {
   const files = items.map((item) => item.file);
   const { uploads } = (await api.post(`/studio/admin/jobs/${enc(jobId)}/new-audio`, {
-    files: files.map((file) => ({ name: file.name, type: file.type || 'audio/wav', size: file.size })),
+    files: files.map((file) => ({ name: file.name, type: file.type || 'audio/wav', size: file.size })), confirmed,
   })).data;
   await putAll(uploads, files, onProgress);
   const seconds = {};
@@ -144,7 +145,11 @@ export const clearCleanupLog = () => api.delete('/studio/admin/cleanup-log').the
 export const deleteJob = (jobId) => api.delete(`/studio/admin/jobs/${enc(jobId)}`).then((res) => res.data);
 // The entry's time goes in the query string (CloudFront rejects a DELETE with a body).
 export const deleteFeedback = (jobId, at) => api.delete(`/studio/admin/jobs/${enc(jobId)}/feedback`, { params: { at } }).then((res) => res.data);
-export const resetPerson = (jobId, { email = false, notes = '' } = {}) => api.post(`/studio/admin/jobs/${enc(jobId)}/reset-person`, { email, notes }).then((res) => res.data);
+// confirmed: the super user agreed to the train-again warning (untested voice, or test slots cancelled).
+export const resetPerson = (jobId, { email = false, notes = '', confirmed = false } = {}) => api.post(`/studio/admin/jobs/${enc(jobId)}/reset-person`, { email, notes, confirmed }).then((res) => res.data);
+
+/** The server refused until the super user confirms (untested voice, or booked test slots get cancelled). */
+export const needsTrainAgainConfirm = (error) => error?.response?.status === 409 && error?.response?.data?.code === 'CONFIRM_TRAIN_AGAIN';
 export const requestRecordings = (jobId, notes) => api.post(`/studio/admin/jobs/${enc(jobId)}/request-recordings`, { notes }).then((res) => res.data);
 export const addSuperuser = (email, name) => api.post('/studio/admin/superusers', { email, name }).then((res) => res.data);
 export const renameSuperuser = (email, name) => api.put(`/studio/admin/superusers/${enc(email)}`, { name }).then((res) => res.data);

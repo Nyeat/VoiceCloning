@@ -432,3 +432,11 @@ These live in runtime configuration and will not appear in any branch diff:
   super user. Gmail super users had no way in (Microsoft only). Lecturers stay email-only.
 - 2026-11-30 Training never starts an inference GPU: the idle check only shuts the inference fleet with the fixed GPU,
   never raises it. Inference GPUs come from demand (coordinator): super users share one QC GPU, each lecturer gets their own.
+
+- 2026-12-04 (owner): reset / training again for a person (Reset for a new voice, super-user upload for them, new
+  audio on an approved set) only once their voice is approved and they are not mid-testing: feedback sent, or no
+  test slot still to come (all over, or never booked). Never tested -> allowed with a warning; feedback sent with
+  slots still booked -> warning, and those slots are cancelled (GPU released). No feedback + a PUBLISHED slot to
+  come -> refused. Unpublished draft test slots never block; the reset removes them (named in the warning).
+  Test slots are only assigned to someone with an approved voice and nothing newer in training/QC/failed.
+  The lecturer page offers feedback after any of their slots ends until they send it, even with another slot booked.

@@ -861,7 +861,10 @@ test('super user uploads new audio for an approved set: retrains, status updates
 
   assert.equal((await h.call(alice, 'POST', `admin/jobs/${a1}/new-audio`, { files: [{ name: 'n.wav' }] })).status, 403, 'super users only');
   assert.equal((await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio`, { files: [{ name: 'n.txt' }] })).status, 400);
-  const started = await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio`, { files: [{ name: 'new take.wav', type: 'audio/wav' }] });
+  // Never tested (no feedback, no slot): allowed, after the super user confirms (owner 2026-12-04).
+  const unconfirmed = await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio`, { files: [{ name: 'new take.wav', type: 'audio/wav' }] });
+  assert.deepEqual([unconfirmed.status, unconfirmed.body.code], [409, 'CONFIRM_TRAIN_AGAIN']);
+  const started = await h.call(boss, 'POST', `admin/jobs/${a1}/new-audio`, { files: [{ name: 'new take.wav', type: 'audio/wav' }], confirmed: true });
   assert.equal(started.status, 200, JSON.stringify(started.body));
   const keys = started.body.uploads.map((u) => u.key);
   assert.ok(keys[0].startsWith(`training/datasets/${started.body.voiceName}/raw/`));

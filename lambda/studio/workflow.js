@@ -3,8 +3,9 @@
 // retrain strategy, slot clashes, who may do what) is unit-tested directly.
 //
 // Training runs one job at a time in a fair queue. Testing is one person, one
-// GPU: each lecturer tests on a GPU of their own (in their booked slot, or any
-// time before they send feedback, with a cold start), and super users share one.
+// GPU: each lecturer tests on a GPU of their own (in their booked slot, or
+// between slots with a cold start, until their last slot is over), and super
+// users share one.
 
 import { normalizeEmail } from '../shared/voiceIdentity.js';
 
@@ -634,6 +635,7 @@ export function cleanupRecords(state, now = Date.now()) {
       createdAt: job.createdAt, lastAt: lastAt ? iso(lastAt) : null, idleDays, stale, files: (job.files || []).length,
       // Finished run (approved and tested) not reset yet: Clean up offers "Reset for a new voice".
       canReset: !job.recordingReopened && ['approved', 'scheduled'].includes(job.status) && runFinished(state, job.ownerEmail, now),
+      trainAgainWarning: trainAgainWarning(state, job.ownerEmail, now, job.ownerName || job.ownerEmail),
       reset: Boolean(job.recordingReopened),
       // Withdraw is for a run still in progress (e.g. training keeps failing), not
       // a finished one (Reset) and not while it is on the GPU.
@@ -1030,12 +1032,28 @@ function checkAssignee(slotType, assigneeEmail) {
   if (typed && !EMAIL_SHAPE.test(typed)) throw clientError(400, 'That email does not look right');
 }
 
+/**
+ * A test slot is only for someone whose voice passed Quality check (owner
+ * 2026-12-04): an approved voice, and no newer set of theirs still training,
+ * in Quality check or failed, so a slot never meets a voice nobody checked.
+ */
+export function assertTestable(state, email) {
+  const inProgress = state.jobs.some((job) => sameNtuPerson(job.ownerEmail, email) && !job.recordingReopened
+    && ['queued', 'training', 'review', 'failed'].includes(job.status));
+  if (!approvedJobsOf(state, email).length || inProgress) {
+    const error = clientError(409, 'Their voice is not approved yet: book a test slot after it passes Quality check');
+    error.code = 'VOICE_NOT_APPROVED';
+    throw error;
+  }
+}
+
 export function addSlot(state, {
   id, kind = 'test', start, end, assigneeEmail = '', assigneeName = '', hostName = '', hostNames, actor, now, staff,
 }) {
   const slotType = kind === 'recording' ? 'recording' : 'test';
   const times = validateTimes(start, end, now);
   checkAssignee(slotType, assigneeEmail);
+  if (slotType === 'test') assertTestable(state, assigneeEmail);
   assertNoClash(state, times, '', slotType, assigneeEmail);
   const hosts = hostFields(hostNames, hostName);
   if (slotType === 'recording') {
@@ -1088,6 +1106,8 @@ export function editSlot(state, id, { start, end, assigneeEmail, assigneeName, h
   if (assigneeEmail !== undefined) {
     if (slotKind(slot) === 'test' && !normalizeEmail(assigneeEmail)) throw clientError(400, 'A slot needs a person');
     checkAssignee(slotKind(slot), assigneeEmail);
+    // Moving a test slot to someone else: they too need an approved voice.
+    if (slotKind(slot) === 'test' && !sameNtuPerson(assigneeEmail, base.assigneeEmail)) assertTestable(state, assigneeEmail);
   }
   // Overridden availability belongs to an earlier booking: it cannot be booked.
   if (slot.overriddenBy && normalizeEmail(assigneeEmail ?? '')) {
@@ -1335,10 +1355,58 @@ export function resetPerson(state, email, now = Date.now()) {
   if (!mine.length) throw clientError(409, 'Nothing to reset: they can already record');
   // Only when nothing of theirs is anywhere on the line (runFinished).
   if (!runFinished(state, email, now)) {
-    throw clientError(409, 'Their voice is still on the line (training, quality check, or a test slot still to come); withdraw it instead');
+    throw clientError(409, 'Their voice is still on the line (training, quality check, or a test slot still to come with no feedback yet); withdraw it instead');
   }
   for (const job of mine) job.recordingReopened = true;
-  return { reset: mine };
+  return { reset: mine, slotsCancelled: cancelTestSlots(state, email, now) };
+}
+
+/**
+ * Their test slots not over yet (drafts too). A run finished by feedback can
+ * still have some; a reset or new training for them cancels these (owner
+ * 2026-12-04), so nobody is in a test slot while their next voice trains, and
+ * no slot meets a voice that has not passed Quality check.
+ */
+export function testSlotsToCancel(state, email, now) {
+  return liveSlots(state).filter((slot) => slotKind(slot) === 'test' && sameNtuPerson(slot.assigneeEmail, email) && slotEnd(slot) > now);
+}
+
+export function cancelTestSlots(state, email, now) {
+  const slots = testSlotsToCancel(state, email, now);
+  for (const slot of slots) slot.status = 'cancelled';
+  return slots.length;
+}
+
+/**
+ * Before a reset or new training for a finished person: what the super user must
+ * agree to first (owner 2026-12-04): their booked test slots being cancelled
+ * (feedback already sent), or resetting a voice they never tested. '' = nothing.
+ */
+export function trainAgainWarning(state, email, now, who = 'This person') {
+  const slots = testSlotsToCancel(state, email, now);
+  const booked = slots.filter((slot) => slot.status === 'published').length;
+  const drafts = slots.length - booked;
+  const parts = [];
+  if (runUntested(state, email, now)) parts.push(`${who}'s approved voice has not been tested yet (no feedback, no test slot).`);
+  if (booked) parts.push(`${who} already sent feedback but still ${booked === 1 ? 'has a test slot' : `has ${booked} test slots`} booked: going ahead cancels ${booked === 1 ? 'it' : 'them'}.`);
+  if (drafts) parts.push(`${drafts === 1 ? '1 unpublished draft test slot' : `${drafts} unpublished draft test slots`} for ${who} will be removed.`);
+  return parts.join(' ');
+}
+
+export function assertTrainAgainConfirmed(state, email, now, confirmed, who) {
+  const warning = trainAgainWarning(state, email, now, who);
+  if (!warning || confirmed === true) return;
+  const error = clientError(409, `${warning} Confirm to go ahead.`);
+  error.code = 'CONFIRM_TRAIN_AGAIN';
+  throw error;
+}
+
+/** May a super user train this approved set again (new audio)? Only once the run is finished. */
+export function assertMayRetrainApproved(state, job, now) {
+  if (!['approved', 'scheduled'].includes(job.status)) return;
+  if (!runFinished(state, job.ownerEmail, now)) {
+    throw clientError(409, 'They are still testing: wait for their feedback or for their test slots to be over (or Withdraw the voice)');
+  }
 }
 
 function currentRunOf(state, email) {
@@ -1347,15 +1415,25 @@ function currentRunOf(state, email) {
 }
 
 /**
- * Their run is over (owner 2026-11-30): every set approved, no test slot still
- * to come, and each voice tested (a test slot of it is over, or feedback sent).
- * Only then may it be reset, by hand or by uploading a new voice for them.
+ * May their run be reset or trained again (reset, a new voice uploaded for them,
+ * new audio)? Owner 2026-12-04: every set approved, and either they sent
+ * feedback, or no published test slot of theirs is still to come (all over, or never
+ * booked: then the voice is untested, which the console warns about). Feedback
+ * sent with slots still booked is allowed too: those slots are cancelled.
  */
 export function runFinished(state, email, now = Date.now()) {
   const mine = currentRunOf(state, email);
   if (!mine.length || mine.some((job) => !['approved', 'scheduled'].includes(job.status))) return false;
-  if (upcomingSlotFor(state, email, now, 'test')) return false;
-  return mine.every((job) => job.testingClosedAt) || testSlotsOverFor(state, email, now);
+  if (mine.every((job) => job.testingClosedAt)) return true;
+  // Only a PUBLISHED slot still to come means they are testing; an unpublished
+  // draft never blocks (it is removed by the reset, with a warning).
+  return !upcomingSlotFor(state, email, now, 'test');
+}
+
+/** Approved but never tested: no feedback and no test slot of theirs is over. */
+export function runUntested(state, email, now = Date.now()) {
+  const mine = currentRunOf(state, email);
+  return mine.length > 0 && !mine.every((job) => job.testingClosedAt) && !testSlotsOverFor(state, email, now);
 }
 
 export function hasSubmittedVoice(state, email, exceptId = '') {

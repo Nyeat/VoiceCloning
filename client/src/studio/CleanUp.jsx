@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils';
 import { cancelJob, clearCleanupLog, formatSgt, resetPerson } from './studioApi.js';
 import { Button, Card, StatusPill } from './StudioChrome.jsx';
 
-const ACTION_COPY = { deleted: 'Deleted', withdrawn: 'Withdrew', restored: 'Restored', reset: 'Reset for a new voice', 'feedback-deleted': 'Deleted feedback from' };
+const ACTION_COPY = { deleted: 'Deleted', withdrawn: 'Withdrew', restored: 'Restored', reset: 'Reset for a new voice', 'feedback-deleted': 'Deleted feedback from', 'slots-cancelled': 'Cancelled test slots of' };
 
 export function CleanUp({ overview, onAction }) {
   const [filter, setFilter] = useState('stale');
@@ -61,11 +61,17 @@ export function CleanUp({ overview, onAction }) {
                   <StatusPill status={record.status} />
                   {record.stale && <span className="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 ring-1 ring-amber-200">{record.stale}</span>}
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-1">
                   {record.reset && <span className="text-xs text-slate-500">Reset · can record a new voice</span>}
-                  {record.canReset && (
-                    <Button size="sm" variant="outline" onClick={() => onAction(() => resetPerson(record.id))} title="Their run is finished: open recording for another voice (nothing is withdrawn)"><RefreshCw size={14} /> Reset for a new voice</Button>
-                  )}
+                  {record.canReset && (record.trainAgainWarning && confirm === `reset:${record.id}` ? (
+                    <>
+                      <span className="basis-full text-xs text-amber-800 [overflow-wrap:anywhere]">{record.trainAgainWarning}</span>
+                      <Button size="sm" variant="danger" onClick={() => onAction(() => resetPerson(record.id, { confirmed: true })).then(() => setConfirm(''))}>Reset anyway</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirm('')}>Keep</Button>
+                    </>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => (record.trainAgainWarning ? setConfirm(`reset:${record.id}`) : onAction(() => resetPerson(record.id)))} title="Their voice is approved and not mid-testing: open recording for another voice (nothing is withdrawn)"><RefreshCw size={14} /> Reset for a new voice</Button>
+                  ))}
                   {record.canWithdraw && (confirm === record.id ? (
                     <>
                       <Button size="sm" variant="danger" onClick={() => onAction(() => cancelJob(record.id)).then(() => setConfirm(''))}>Withdraw for good</Button>

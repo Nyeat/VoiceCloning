@@ -3296,3 +3296,15 @@
 - ScriptReader header "Save script" (Part 1 and Part 2, hidden while recording): .txt, Word .doc (HTML), or PDF via the
   browser print dialog. New client/src/studio/scriptExport.js (+ test); no new dependencies.
 - Tests: client studio 59/59, studio build OK. DEPLOYED studio site dev + staging (bdb4adf); downloads/print not tried in a browser.
+
+## 2026-12-04 — Reset/retrain only after testing; test slots only for approved voices
+- workflow.js: `runFinished` = approved and (feedback sent or no test slot to come); new `runUntested`,
+  `testSlotsToCancel`/`cancelTestSlots`, `trainAgainWarning` + `assertTrainAgainConfirmed` (409 CONFIRM_TRAIN_AGAIN),
+  `assertMayRetrainApproved`, `assertTestable` (addSlot/editSlot test slots need an approved voice). resetPerson cancels
+  booked test slots. index.js: upload-for, reset-person and new-audio need `confirmed`, cancel slots, release the GPU.
+- Client: Reset (console + Clean up), new-audio form and upload-for show the warning and send `confirmed`; new audio is
+  disabled while they are mid-testing; lecturer page asks for feedback after any ended slot until sent.
+- Tests: lambda studio 88 pass / 4 fail (sign-in tests, already failing before this change); client studio 59/59;
+  studio build OK. NOT deployed; not tried in a browser.
+- Follow-up (owner): only published test slots count as "still testing"; draft slots never block a reset, are
+  removed by it and named in `trainAgainWarning`. Test added; lambda studio 89 pass / same 4 sign-in fails. NOT deployed.

@@ -680,7 +680,9 @@ export function createHandler({
       jobs: state.jobs
         .filter((job) => job.status !== 'uploading' || now - Date.parse(job.createdAt) < 24 * 3600_000)
         .map((job) => ({ ...wf.publicJob(job, estimates.get(job.id)), testSlot: wf.latestTestSlotFor(state, job.ownerEmail, job.createdAt),
-          canReset: !job.recordingReopened && ['approved', 'scheduled'].includes(job.status) && wf.runFinished(state, job.ownerEmail, now) }))
+          canReset: !job.recordingReopened && ['approved', 'scheduled'].includes(job.status) && wf.runFinished(state, job.ownerEmail, now),
+          testingFinished: wf.runFinished(state, job.ownerEmail, now),
+          trainAgainWarning: wf.trainAgainWarning(state, job.ownerEmail, now, job.ownerName || job.ownerEmail) }))
         .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))),
       queue: wf.orderQueue(state.jobs).map((job) => job.id),
       slots: state.slots
@@ -805,8 +807,12 @@ export function createHandler({
           // One voice, one run per person (owner 2026-11-24). A finished run (approved,
           // test slots over) is reset when the new set is sent (owner 2026-11-30);
           // one still in progress refuses a second voice.
-          if (forEmail && wf.hasSubmittedVoice(state, owner) && !wf.runFinished(state, owner, now)) {
-            throw wf.clientError(409, `${body.forName || owner} already has a voice on the line (training, quality check, or a test slot still to come). Wait until it is finished, or Withdraw it.`);
+          if (forEmail && wf.hasSubmittedVoice(state, owner)) {
+            if (!wf.runFinished(state, owner, now)) {
+              throw wf.clientError(409, `${body.forName || owner} already has a voice on the line (training, quality check, or testing not finished: no feedback yet and a test slot still to come). Wait until it is finished, or Withdraw it.`);
+            }
+            // Finished by feedback with slots still booked: the upload cancels them (owner 2026-12-04).
+            wf.assertTrainAgainConfirmed(state, owner, now, body.confirmed, body.forName || owner);
           }
           const open = state.jobs.filter((job) => wf.sameNtuPerson(job.ownerEmail, owner) && ['uploading', 'queued'].includes(job.status));
           if (open.length >= 5) throw wf.clientError(429, `${forEmail || 'You'} already ${forEmail ? 'has' : 'have'} 5 recording sets waiting. Please wait for them to train.`);
@@ -867,8 +873,9 @@ export function createHandler({
         if (Object.keys(known).length > 0) {
           await service.writeJson(`training/datasets/${job.sourceExpName}/known-text.json`, { version: 1, specialty: job.specialty || '', files: known });
         }
-        await updateState(store, (state) => {
+        const { result: sent } = await updateState(store, (state) => {
           const sending = ownJob(state, parts[1], email);
+          let releaseFor = '';
           // Two sets started side by side: only one may go on the line (a super user's own reference sets are exempt).
           const ownReference = superuserOf(state, email, passwordAccount) && !sending.submittedBy;
           if (!ownReference && wf.hasSubmittedVoice(state, sending.ownerEmail, sending.id)) {
@@ -878,13 +885,17 @@ export function createHandler({
             if (!sending.submittedBy || !wf.runFinished(state, sending.ownerEmail, now)) {
               throw wf.clientError(409, 'This person already has a voice on the line (training, quality check, or a test slot still to come). Wait until it is finished, or Withdraw it.');
             }
-            const { reset } = wf.resetPerson(state, sending.ownerEmail, now);
-            for (const item of reset) wf.logCleanup(state, { actor: email, action: 'reset', job: item, from: item.status, note: 'new voice uploaded for them', now });
+            const { reset, slotsCancelled } = wf.resetPerson(state, sending.ownerEmail, now);
+            const note = ['new voice uploaded for them', slotsCancelled && `${slotsCancelled} test slot${slotsCancelled === 1 ? '' : 's'} cancelled`].filter(Boolean).join('; ');
+            for (const item of reset) wf.logCleanup(state, { actor: email, action: 'reset', job: item, from: item.status, note, now });
+            if (slotsCancelled) releaseFor = sending.ownerEmail;
           }
           wf.submitJob(sending, { files, now });
           sending.totalSeconds = Math.round(totalSeconds);
-          return null;
+          return { releaseFor };
         });
+        // Their cancelled test slots no longer hold a GPU.
+        if (sent?.releaseFor) await releaseGpuOf(sent.releaseFor);
         await service.tick({ force: true }).catch((error) => console.warn('[studio] tick after submit failed', error.message));
         const { state } = await store.read();
         // Receipt with the estimated finish, so the lecturer knows what to expect.
@@ -1170,6 +1181,9 @@ export function createHandler({
           const { result } = await updateState(store, async (state) => {
             const job = wf.findJob(state, parts[2]);
             if (!job) throw wf.clientError(404, 'Job not found');
+            // An approved voice trains again only once testing is finished; booked test slots are cancelled at submit.
+            wf.assertMayRetrainApproved(state, job, now);
+            if (['approved', 'scheduled'].includes(job.status)) wf.assertTrainAgainConfirmed(state, job.ownerEmail, now, body.confirmed, job.ownerName || job.ownerEmail);
             const sourceExpName = nextVoiceName(job.ownerEmail, await service.takenVoiceNames(state), STUDIO_IDENTITY);
             return wf.startNewAudio(job, { sourceExpName, now });
           });
@@ -1207,15 +1221,21 @@ export function createHandler({
           if (Object.keys(known).length > 0) {
             await service.writeJson(`training/datasets/${pending.pendingAudio.sourceExpName}/known-text.json`, { version: 1, specialty: pending.specialty || '', files: known });
           }
-          await updateState(store, (state) => {
+          const { result: retrained } = await updateState(store, (state) => {
             const job = wf.findJob(state, parts[2]);
             if (!job) throw wf.clientError(404, 'Job not found');
             if (job.pendingAudio?.sourceExpName !== pending.pendingAudio.sourceExpName) throw wf.clientError(409, 'Another upload was started for this set; upload again');
+            const wasApproved = ['approved', 'scheduled'].includes(job.status);
+            wf.assertMayRetrainApproved(state, job, now);
             wf.retrainWithNewAudio(job, {
               files, totalSeconds, reasons: body.reasons, notes: body.notes, overrides: body.overrides || {}, actor: email, now,
             });
-            return null;
+            // Agreed at the upload's start: their test slots go while the new version trains.
+            const slotsCancelled = wasApproved ? wf.cancelTestSlots(state, job.ownerEmail, now) : 0;
+            if (slotsCancelled) wf.logCleanup(state, { actor: email, action: 'slots-cancelled', job, note: `${slotsCancelled} test slot${slotsCancelled === 1 ? '' : 's'} cancelled for new audio`, now });
+            return { releaseFor: slotsCancelled ? job.ownerEmail : '' };
           });
+          if (retrained?.releaseFor) await releaseGpuOf(retrained.releaseFor);
           await service.tick({ force: true }).catch((error) => console.warn('[studio] tick after new audio failed', error.message));
           const { state } = await store.read();
           const job = wf.findJob(state, parts[2]);
@@ -1315,8 +1335,10 @@ export function createHandler({
           const { result } = await updateState(store, (state) => {
             const job = wf.findJob(state, parts[2]);
             if (!job) throw wf.clientError(404, 'Job not found');
-            const { reset } = wf.resetPerson(state, job.ownerEmail, now);
-            for (const item of reset) wf.logCleanup(state, { actor: email, action: 'reset', job: item, from: item.status, note: 'new run for another voice', now });
+            wf.assertTrainAgainConfirmed(state, job.ownerEmail, now, body.confirmed, job.ownerName || job.ownerEmail);
+            const { reset, slotsCancelled } = wf.resetPerson(state, job.ownerEmail, now);
+            const note = ['new run for another voice', slotsCancelled && `${slotsCancelled} test slot${slotsCancelled === 1 ? '' : 's'} cancelled`].filter(Boolean).join('; ');
+            for (const item of reset) wf.logCleanup(state, { actor: email, action: 'reset', job: item, from: item.status, note, now });
             return { jobId: job.id, ownerEmail: job.ownerEmail };
           });
           await releaseGpuOf(result.ownerEmail);

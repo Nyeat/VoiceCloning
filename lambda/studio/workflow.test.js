@@ -13,6 +13,14 @@ function job(state, id, owner, queuedAtMin) {
   return created;
 }
 
+// A test slot is only booked for someone with an approved voice (owner 2026-12-04).
+function approved(state, ...owners) {
+  for (const owner of owners) {
+    const set = job(state, `ok-${owner}`, owner, 0);
+    set.status = 'approved'; set.approvedExpName = `ok-${owner}`;
+  }
+}
+
 test('queue keeps one lecturer\'s recordings together, then the next lecturer', () => {
   const state = wf.emptyState();
   job(state, 'a1', 'a@ntu.edu.sg', 0);
@@ -86,6 +94,7 @@ test('attempts are capped unless forced', () => {
 
 test('one person cannot hold two overlapping slots; different people can share a time', () => {
   const state = wf.emptyState();
+  approved(state, 'a@ntu.edu.sg', 'b@ntu.edu.sg', 'c@ntu.edu.sg');
   const at = (min) => new Date(T0 + min * MIN).toISOString();
   const s1 = wf.addSlot(state, { id: 's1', start: at(60), end: at(120), assigneeEmail: 'a@ntu.edu.sg', assigneeName: 'A', actor: 'su', now: T0 });
   // Two people at the same time each get a GPU of their own.
@@ -119,6 +128,7 @@ test('one person cannot hold two overlapping slots; different people can share a
 
 test('a recording session may be free (no person) and run by several staff', () => {
   const state = wf.emptyState();
+  approved(state, 'a@ntu.edu.sg');
   const at = (min) => new Date(T0 + min * MIN).toISOString();
   const free = wf.addSlot(state, { id: 'f1', kind: 'recording', start: at(60), end: at(120), hostNames: ['Dr Tan', ' dr tan ', 'Ms Lee', ''], now: T0 });
   assert.equal(free.assigneeEmail, '');
@@ -192,6 +202,7 @@ test('recording sessions never open or close recording: it is open until somethi
 
 test('a lecturer tests their approved voices on their own GPU, in their slot or on demand, until feedback', () => {
   const state = wf.emptyState();
+  approved(state, 'b@ntu.edu.sg');
   const a = job(state, 'a1', 'a@ntu.edu.sg', 0);
   const a2 = job(state, 'a2', 'a@ntu.edu.sg', 1);
   a.status = 'approved'; a.approvedExpName = 'a';
@@ -222,6 +233,7 @@ test('a lecturer tests their approved voices on their own GPU, in their slot or 
 
 test('a finished slot releases that person\'s GPU at once, unless their next slot is already warming', () => {
   const state = wf.emptyState();
+  approved(state, 'a@ntu.edu.sg', 'b@ntu.edu.sg');
   const at = (min) => new Date(T0 + min * MIN).toISOString();
   wf.addSlot(state, { id: 's1', start: at(60), end: at(80), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
   wf.addSlot(state, { id: 's2', start: at(60), end: at(80), assigneeEmail: 'b@ntu.edu.sg', now: T0 });
@@ -286,6 +298,7 @@ test('one submission per person: withdrawn or unsent sets do not count', () => {
 
 test('session reminders: recording the day before and on the day, test slot on the day, each once per booking', () => {
   const state = wf.emptyState();
+  approved(state, 'b@ntu.edu.sg');
   const start = Date.parse('2026-12-02T06:00:00Z'); // 14:00 SGT
   const iso = (value) => new Date(value).toISOString();
   const now0 = start - 3 * 24 * 60 * MIN;
@@ -324,6 +337,7 @@ test('fixtures: only fixture accounts and listed testers see them; other super u
 
 test('GPU holds: per person, 30 min warm-up and the whole slot, nothing between slots', () => {
   const state = wf.emptyState();
+  approved(state, 'a@ntu.edu.sg', 'b@ntu.edu.sg');
   const at = (min) => new Date(T0 + min * MIN).toISOString();
   const add = (id, start, end, who) => wf.addSlot(state, { id, start: at(start), end: at(end), assigneeEmail: who, now: T0 });
   add('a', 60, 120, 'a@ntu.edu.sg');
@@ -395,6 +409,7 @@ test('super-user training settings are sanitized and honoured', () => {
 
 test('editing a published test slot changes nothing live until Publish (owner 2026-11-25)', () => {
   const state = wf.emptyState();
+  approved(state, 'a@ntu.edu.sg', 'b@ntu.edu.sg');
   const at = (min) => new Date(T0 + min * MIN).toISOString();
   wf.addSlot(state, { id: 's1', start: at(300), end: at(330), assigneeEmail: 'a@ntu.edu.sg', assigneeName: 'A', now: T0 });
   wf.publishSlots(state, T0);
@@ -442,6 +457,7 @@ test('editing a published test slot changes nothing live until Publish (owner 20
 
 test('a test slot never published is edited directly (no held changes)', () => {
   const state = wf.emptyState();
+  approved(state, 'a@ntu.edu.sg');
   const at = (min) => new Date(T0 + min * MIN).toISOString();
   wf.addSlot(state, { id: 's1', start: at(300), end: at(330), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
   wf.editSlot(state, 's1', { start: at(60), end: at(80) }, T0);
@@ -583,14 +599,15 @@ test('reset a finished person: nothing withdrawn, recording opens, a new set is 
   done.approvedExpName = 'a1-voice';
   const at = (min) => new Date(T0 + min * MIN).toISOString();
   wf.addSlot(state, { id: 't1', kind: 'test', start: at(60), end: at(120), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
+  wf.publishSlots(state, T0);
   assert.equal(wf.hasSubmittedVoice(state, 'a@ntu.edu.sg'), true);
-  assert.throws(() => wf.resetPerson(state, 'a@ntu.edu.sg'), /still on the line/u, 'approved but not tested yet');
+  assert.throws(() => wf.resetPerson(state, 'a@ntu.edu.sg', T0), /still on the line/u, 'a test slot still to come, no feedback yet');
   done.testingClosedAt = at(120);
   assert.equal(wf.cleanupRecords(state, T0).find((r) => r.id === 'a1').canReset, true, 'Clean up offers Reset');
   const { reset } = wf.resetPerson(state, 'a@ntu.edu.sg');
   assert.equal(reset.length, 1);
   assert.equal(done.status, 'approved', 'not withdrawn');
-  assert.equal(state.slots[0].status, 'draft', 'slots untouched');
+  assert.equal(state.slots[0].status, 'published', 'a slot that is over is untouched');
   assert.equal(wf.hasSubmittedVoice(state, 'a@ntu.edu.sg'), false);
   assert.equal(wf.recordingAccess(state, { email: 'a@ntu.edu.sg', now: T0 + 200 * MIN, superuser: false }).reason, 'open');
   assert.throws(() => wf.resetPerson(state, 'a@ntu.edu.sg'), /Nothing to reset/u);
@@ -671,7 +688,9 @@ test('a run is finished once every voice is approved and its test slots are over
   const done = job(state, 'a1', 'a@ntu.edu.sg', 0);
   done.status = 'approved'; done.approvedExpName = 'a1-voice';
   const at = (min) => new Date(T0 + min * MIN).toISOString();
-  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0), false, 'approved, never tested: still on the line');
+  // Owner 2026-12-04: approved with no test slot at all may be reset, with an "untested" warning.
+  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0), true, 'approved, no slot: may be reset');
+  assert.match(wf.trainAgainWarning(state, 'a@ntu.edu.sg', T0, 'A'), /not been tested/u);
   wf.addSlot(state, { id: 't1', start: at(60), end: at(80), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
   wf.addSlot(state, { id: 't2', start: at(300), end: at(320), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
   wf.publishSlots(state, T0);
@@ -686,6 +705,59 @@ test('a run is finished once every voice is approved and its test slots are over
   const { reset } = wf.resetPerson(state, 'a@ntu.edu.sg', T0 + 430 * MIN);
   assert.equal(reset.length, 1);
   assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName: 'a1-voice', now: T0 + 431 * MIN, superuser: false }).reason, 'slots-over', 'the reset voice stays theirs; closed until a new slot or voice');
+});
+
+test('feedback with test slots still booked: reset allowed after a warning, and it cancels them (owner 2026-12-04)', () => {
+  const state = wf.emptyState();
+  const done = job(state, 'a1', 'a@ntu.edu.sg', 0);
+  done.status = 'approved'; done.approvedExpName = 'a1-voice';
+  const at = (min) => new Date(T0 + min * MIN).toISOString();
+  wf.addSlot(state, { id: 't1', start: at(60), end: at(80), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
+  wf.addSlot(state, { id: 't2', start: at(300), end: at(320), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
+  wf.publishSlots(state, T0);
+  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0 + 70 * MIN), false, 'in a slot, no feedback: still testing');
+  wf.addFeedback(done, { email: 'a@ntu.edu.sg', rating: 4, now: T0 + 70 * MIN });
+  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0 + 71 * MIN), true, 'feedback finishes it');
+  assert.equal(wf.cleanupRecords(state, T0 + 71 * MIN)[0].canReset, true);
+  assert.match(wf.trainAgainWarning(state, 'a@ntu.edu.sg', T0 + 71 * MIN, 'A'), /2 test slots booked/u);
+  assert.throws(() => wf.assertTrainAgainConfirmed(state, 'a@ntu.edu.sg', T0 + 71 * MIN, false, 'A'), (e) => e.code === 'CONFIRM_TRAIN_AGAIN');
+  wf.assertTrainAgainConfirmed(state, 'a@ntu.edu.sg', T0 + 71 * MIN, true, 'A');
+  const { slotsCancelled } = wf.resetPerson(state, 'a@ntu.edu.sg', T0 + 71 * MIN);
+  assert.equal(slotsCancelled, 2, 'the running slot and the next one go');
+  assert.deepEqual(state.slots.map((slot) => slot.status), ['cancelled', 'cancelled']);
+});
+
+test('an unpublished draft test slot never blocks a reset; the reset removes it with a warning (owner 2026-12-04)', () => {
+  const state = wf.emptyState();
+  const done = job(state, 'a1', 'a@ntu.edu.sg', 0);
+  done.status = 'approved'; done.approvedExpName = 'a1-voice';
+  const at = (min) => new Date(T0 + min * MIN).toISOString();
+  wf.addSlot(state, { id: 'd1', start: at(60), end: at(80), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
+  assert.equal(wf.runFinished(state, 'a@ntu.edu.sg', T0), true, 'a draft is not a booking');
+  const warning = wf.trainAgainWarning(state, 'a@ntu.edu.sg', T0, 'A');
+  assert.match(warning, /not been tested/u);
+  assert.match(warning, /1 unpublished draft test slot for A will be removed/u);
+  assert.doesNotMatch(warning, /booked/u);
+  const { slotsCancelled } = wf.resetPerson(state, 'a@ntu.edu.sg', T0);
+  assert.equal(slotsCancelled, 1);
+  assert.equal(state.slots[0].status, 'cancelled');
+});
+
+test('a test slot is only booked for an approved voice with nothing newer in training or Quality check (owner 2026-12-04)', () => {
+  const state = wf.emptyState();
+  const at = (min) => new Date(T0 + min * MIN).toISOString();
+  const set = job(state, 'a1', 'a@ntu.edu.sg', 0);
+  const book = (id) => wf.addSlot(state, { id, start: at(60), end: at(80), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
+  assert.throws(() => book('q'), (e) => e.code === 'VOICE_NOT_APPROVED', 'queued');
+  set.status = 'review';
+  assert.throws(() => book('r'), (e) => e.code === 'VOICE_NOT_APPROVED', 'in Quality check');
+  set.status = 'approved'; set.approvedExpName = 'a1-voice';
+  book('ok');
+  // A newer set in training blocks a new slot even with an older approved voice.
+  job(state, 'a2', 'a@ntu.edu.sg', 1).status = 'training';
+  assert.throws(() => wf.addSlot(state, { id: 'n', start: at(200), end: at(220), assigneeEmail: 'a@ntu.edu.sg', now: T0 }), /not approved/u);
+  // Handing a slot to someone without an approved voice is refused too.
+  assert.throws(() => wf.editSlot(state, 'ok', { assigneeEmail: 'b@ntu.edu.sg' }, T0), /not approved/u);
 });
 
 test('a lecturer tests all their voices (earlier runs too); a slot loads the newest approved one', () => {

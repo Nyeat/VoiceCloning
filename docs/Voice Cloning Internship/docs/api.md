@@ -218,8 +218,12 @@ review|approved|scheduled|failed), then `POST admin/jobs/:id/new-audio/submit` {
 `GET me` also returns `voices[]` = { voiceName, label, access: { allowed, reason } } for every approved voice of theirs
 (reset runs too, newest first) and `activeSlot` = their own running slot. Access reasons: `in-slot`, `on-demand` (before,
 between or with a slot still booked), `slots-over` (last booked slot over; a new slot or newly approved voice reopens),
-`not-approved`. `POST submissions` with `forEmail` (super user) for a person whose run is finished (approved, no test
-slot to come, a slot over or feedback sent) resets that run on submit; refused (409) while anything is on the line.
+`not-approved`. `POST submissions` with `forEmail` (super user) for a person whose run is finished (approved, and
+feedback sent or no test slot to come) resets that run on submit; refused (409) while anything is on the line.
+That create, `POST admin/jobs/:id/reset-person` and `new-audio` (approved set) answer 409 `CONFIRM_TRAIN_AGAIN`
+(voice untested, or feedback sent with test slots booked) until resent with `confirmed: true`; booked test slots
+are then cancelled. Admin job/cleanup rows carry `trainAgainWarning` (text, '' = none) and `testingFinished`.
+`POST admin/slots` / `PUT` (new person) for a test slot: 409 `VOICE_NOT_APPROVED` unless the person has an approved voice.
 Shared super-user GPU: `GET admin/shared-gpu` / `POST admin/shared-gpu` { voiceName } -> `{ pick: { voiceName, at, byMe, who } }`
 (the last voice a super user picked; the tester shows "Switched by another super user").
 

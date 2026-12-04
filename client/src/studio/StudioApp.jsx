@@ -184,6 +184,12 @@ function NewAudioForm({ job, reasons, onAction }) {
   const totalSeconds = items.reduce((sum, item) => sum + (item.duration || 0), 0);
   const enough = totalSeconds >= MIN_NEW_AUDIO_MINUTES * 60;
   const missingScripts = uploadsMissingScript(items).length;
+  // An approved voice trains again only when they are not mid-testing (feedback sent,
+  // or no test slot still to come); the console warns about an untested voice or
+  // booked slots that get cancelled (owner 2026-12-04).
+  const wasApproved = ['approved', 'scheduled'].includes(job.status);
+  const testingOpen = wasApproved && !job.testingFinished;
+  const warning = wasApproved ? job.trainAgainWarning || '' : '';
 
   async function addFiles(list) {
     const added = [];
@@ -199,7 +205,7 @@ function NewAudioForm({ job, reasons, onAction }) {
     setProgress(0);
     const withScripts = items.map((item) => ({ ...item, knownText: resolveKnownText(item) }));
     const done = await onAction(() => retrainWithNewAudio(job.id, withScripts, {
-      reasons: picked, notes, overrides: trainingSettingsPayload(effective), onProgress: setProgress,
+      reasons: picked, notes, overrides: trainingSettingsPayload(effective), onProgress: setProgress, confirmed: Boolean(warning),
     }));
     setProgress(null);
     if (done) { setOpen(false); setItems([]); setPicked([]); setNotes(''); setSettings({}); }
@@ -263,10 +269,11 @@ function NewAudioForm({ job, reasons, onAction }) {
             /></div>
           </details>
           <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="Notes (optional, kept in History)" className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-          {['approved', 'scheduled'].includes(job.status) && <Notice tone="warn" className="text-xs">The set goes back to training, then Quality check. Approve the new version before {who(job)}'s next test slot.</Notice>}
+          {testingOpen && <Notice tone="warn" className="text-xs">{who(job)} is still testing this voice (a test slot is still to come, no feedback yet). Retrain once they send feedback or their test slots are over (or Withdraw the voice).</Notice>}
+          {wasApproved && !testingOpen && <Notice tone="warn" className="text-xs">The set goes back to training, then Quality check.{warning && ` ${warning}`}</Notice>}
           {missingScripts > 0 && <p className="text-xs text-amber-700">For {missingScripts} file{missingScripts === 1 ? '' : 's'}: paste the script that was read, or choose “let AI write it”.</p>}
-          <Button variant="dark" disabled={!enough || missingScripts > 0 || progress !== null} onClick={send}>
-            {progress !== null ? `Uploading ${Math.round(progress * 100)}%` : 'Upload and retrain'}
+          <Button variant="dark" disabled={!enough || missingScripts > 0 || progress !== null || testingOpen} onClick={send}>
+            {progress !== null ? `Uploading ${Math.round(progress * 100)}%` : (warning ? 'Upload and retrain anyway' : 'Upload and retrain')}
           </Button>
         </div>
       )}
@@ -321,13 +328,14 @@ function JobDetail({ overview, onAction, line }) {
         <Notice tone="info" className="space-y-2">
           <p className="font-semibold [overflow-wrap:anywhere]">Reset {who(job)} for a new voice?</p>
           <ul className="list-disc space-y-0.5 pl-5 text-sm">
-            <li>Their run is finished (approved and tested). Nothing is withdrawn: this voice stays testable in Quality check.</li>
+            <li>Their voice is approved and they are not mid-testing. Nothing is withdrawn: this voice stays testable in Quality check.</li>
             <li>Their page starts fresh at recording, so they (or you, uploading for them) can start one new run.</li>
+            {job.trainAgainWarning && <li className="font-semibold text-amber-800">{job.trainAgainWarning}</li>}
           </ul>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={withdrawEmail} onChange={(event) => setWithdrawEmail(event.target.checked)} /> Email them to record again</label>
           {withdrawEmail && <textarea className="w-full rounded-lg border border-slate-200 p-2 text-sm" rows={2} placeholder="Note for them (optional)" value={withdrawNote} onChange={(event) => setWithdrawNote(event.target.value)} />}
           <div className="flex gap-2 pt-1">
-            <Button variant="dark" size="sm" onClick={() => { setConfirmReset(false); onAction(() => resetPerson(job.id, { email: withdrawEmail, notes: withdrawEmail ? withdrawNote : '' })); }}>Reset</Button>
+            <Button variant="dark" size="sm" onClick={() => { setConfirmReset(false); onAction(() => resetPerson(job.id, { email: withdrawEmail, notes: withdrawEmail ? withdrawNote : '', confirmed: Boolean(job.trainAgainWarning) })); }}>{job.trainAgainWarning ? 'Reset anyway' : 'Reset'}</Button>
             <Button variant="ghost" size="sm" onClick={() => setConfirmReset(false)}>Keep</Button>
           </div>
         </Notice>
@@ -1617,11 +1625,12 @@ function LecturerHome({ me: initialMe, refresh }) {
     content = (
       <>
         {journeys.map((job) => <VoiceJourney key={job.id} job={job} now={now} testSlot={job.status === 'ready' ? testSlot : null} testingClosed={slotsOver} />)}
-        {/* Their test time is over but they have not sent feedback yet: ask for it
-            here too, so the finished page is not a dead end (owner 2026-11-25). */}
-        {(me.testedSlot || slotsOver) && !testSlot && feedbackTarget && !feedbackTarget.testingClosedAt && (
+        {/* A test time of theirs is over but they have not sent feedback yet: ask for it
+            here too, also when another slot is booked, so the page after a slot is
+            never a dead end (owner 2026-11-25, 2026-12-04). */}
+        {(me.testedSlot || slotsOver) && feedbackTarget && !feedbackTarget.testingClosedAt && (
           <div className="space-y-2">
-            {!slotsOver && (
+            {!slotsOver && !testSlot && (
               <Card className="p-4 sm:p-5">
                 <p className="font-semibold text-slate-900">Your test time is over</p>
                 <p className="text-sm text-slate-600">Please tell us how your voice sounded.</p>
