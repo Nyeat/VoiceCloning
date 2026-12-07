@@ -458,6 +458,21 @@ test('a super user can withdraw a stale upload', async () => {
   assert.equal((await h.call('amy@gmail.com', 'DELETE', 'admin/cleanup-log')).status, 403, 'super users only');
 });
 
+test('starting a set twice before uploading reuses the same entry', async () => {
+  const h = harness();
+  const consent = { accepted: true, version: 'test-1' };
+  const first = await h.call('amy@gmail.com', 'POST', 'submissions', { label: 'Amy', consent });
+  const again = await h.call('amy@gmail.com', 'POST', 'submissions', { label: 'Amy Tan', consent });
+  assert.equal(again.status, 200, JSON.stringify(again.body));
+  assert.equal(again.body.jobId, first.body.jobId, 'double tap / retry keeps one entry');
+  const other = await h.call('bob@gmail.com', 'POST', 'submissions', { label: 'Bob', consent });
+  assert.notEqual(other.body.jobId, first.body.jobId, 'never someone else\'s entry');
+  const { state } = await h.store.read();
+  const amy = state.jobs.filter((job) => job.ownerEmail === 'amy@gmail.com');
+  assert.equal(amy.length, 1);
+  assert.equal(amy[0].label, 'Amy Tan', 'the latest details win');
+});
+
 test('feedback keeps the structured answers', async () => {
   const h = harness();
   const { updateState } = await import('./store.js');

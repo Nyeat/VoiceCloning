@@ -427,6 +427,8 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
   const [me, setMe] = useState(null);
   const [takes, setTakes] = useState([]);
   const [submitting, setSubmitting] = useState(false);
+  // A second tap before the button re-renders as busy must not start a second set.
+  const submitLock = useRef(false);
   const [slotConfirm, setSlotConfirm] = useState(null);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
@@ -464,6 +466,8 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
   }, [takes.length, submitted]);
 
   async function submit(label, trainingConfig = null, forPerson = null, confirmed = false) {
+    if (submitLock.current) return;
+    submitLock.current = true;
     setSubmitting(true);
     setError('');
     setSlotConfirm(null);
@@ -497,6 +501,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
     } catch (err) {
       setError(errorText(err, 'Upload failed. Your recordings are still here — try again.'));
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }

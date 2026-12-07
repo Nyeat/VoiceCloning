@@ -814,6 +814,20 @@ export function createHandler({
             // Finished by feedback with slots still booked: the upload cancels them (owner 2026-12-04).
             wf.assertTrainAgainConfirmed(state, owner, now, body.confirmed, body.forName || owner);
           }
+          // A set started but never sent (a double tap, or a retry after a failed upload)
+          // is picked up again instead of adding a second empty entry for the same person.
+          const submittedBy = forEmail ? normalizeEmail(email) : '';
+          const unsent = state.jobs.find((job) => job.status === 'uploading' && !(job.files || []).length
+            && wf.sameNtuPerson(job.ownerEmail, owner) && normalizeEmail(job.submittedBy || '') === submittedBy);
+          if (unsent) {
+            const fresh = wf.createJob({ jobs: [] }, {
+              id: unsent.id, ownerEmail: owner, ownerName: forEmail ? body.forName : body.name, expName: unsent.expName, label: body.label, specialty: body.specialty,
+              consent: superuser ? null : body.consent, trainingConfig: superuser ? body.trainingConfig : null, now,
+            });
+            Object.assign(unsent, { ...fresh, sourceExpName: unsent.sourceExpName, ...(submittedBy ? { submittedBy } : {}) });
+            if (!fresh.specialty) delete unsent.specialty;
+            return { job: unsent };
+          }
           const open = state.jobs.filter((job) => wf.sameNtuPerson(job.ownerEmail, owner) && ['uploading', 'queued'].includes(job.status));
           if (open.length >= 5) throw wf.clientError(429, `${forEmail || 'You'} already ${forEmail ? 'has' : 'have'} 5 recording sets waiting. Please wait for them to train.`);
           const expName = nextVoiceName(owner, await service.takenVoiceNames(state), STUDIO_IDENTITY);
