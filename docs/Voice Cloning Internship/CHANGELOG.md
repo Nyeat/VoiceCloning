@@ -3310,3 +3310,12 @@
   removed by it and named in `trainAgainWarning`. Test added; lambda studio 89 pass / same 4 sign-in fails. NOT deployed.
 - DEPLOYED bd7a3b0 dev + staging (~14:45 SGT): deploy-lambda -Env dev|staging + studio site; live App chunks on both
   contain the new confirm text. Pushed to separate-containers-new + codex/staging-multi-user-scaling. Not clicked through in a browser.
+
+## 2026-12-07 — Upload the read script as .txt; longer scripts
+- Uploaded files ("Paste or upload the script read") on the record page and Retrain on new audio, and Part 2
+  "read your own script", accept a .txt file as well as pasting. New `OwnScriptInput` (RecordApp.jsx),
+  `readScriptFile` + `MAX_UPLOAD_SCRIPT_CHARS` (uploadScript.js). Limit per file 150k/200k -> 500k chars
+  (client + lambda/studio/specialtyTerms.js MAX_KNOWN_TEXT_LENGTH).
+- Tests: client uploadScript + specialtyTerms 17/17; lambda studio 89 pass / same 4 sign-in fails; studio build OK.
+- DEPLOYED c97dce0 dev + staging (~11:40 SGT): deploy-lambda + studio site; live App chunks contain "Upload .txt".
+  Not clicked through in a browser.
