@@ -19,7 +19,7 @@ import { GpuStatusProvider } from '@/lib/gpuStatus.jsx';
 import { cn } from '@/lib/utils';
 import { getMyVoiceProfiles } from '@/services/api';
 import VoiceTestBench from './VoiceTestBench.jsx';
-import { RecordWorkspace, audioDuration } from './RecordApp.jsx';
+import { OwnScriptInput, RecordWorkspace, audioDuration } from './RecordApp.jsx';
 import { resolveKnownText, uploadScriptChoices, uploadsMissingScript } from './uploadScript.js';
 import { TrainingSettings, trainingSettingsPayload } from './TrainingSettings.jsx';
 import { FaqList, FaqPage } from './ConsentAndFaq.jsx';
@@ -244,7 +244,7 @@ function NewAudioForm({ job, reasons, onAction }) {
                     {uploadScriptChoices().map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}
                   </select>
                   {item.scriptChoice === 'own' && (
-                    <textarea rows={3} maxLength={150000} value={item.ownText || ''} onChange={(event) => setItems(items.map((other, i) => (i === index ? { ...other, ownText: event.target.value } : other)))} placeholder="Exact text read in this file." className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-xs" />
+                    <OwnScriptInput rows={3} value={item.ownText} onChange={(ownText) => setItems((current) => current.map((other, i) => (i === index ? { ...other, ownText } : other)))} placeholder="Exact text read in this file, or upload it as a .txt file." />
                   )}
                 </li>
               ))}

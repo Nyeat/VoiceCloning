@@ -93,7 +93,7 @@ test('knownTextFiles keeps only recordings in this set, keyed by file name', () 
 
 test('knownTextFiles refuses an oversized script', () => {
   const prefix = 'training/datasets/v1/raw/';
-  assert.throws(() => knownTextFiles({ [`${prefix}t.wav`]: 'x'.repeat(200_001) }, { prefix, keys: [`${prefix}t.wav`] }), /too long/iu);
+  assert.throws(() => knownTextFiles({ [`${prefix}t.wav`]: 'x'.repeat(500_001) }, { prefix, keys: [`${prefix}t.wav`] }), /too long/iu);
 });
 
 test('chargeAiUse counts per person per day and refuses past the limit', async () => {

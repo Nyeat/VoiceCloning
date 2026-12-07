@@ -16,7 +16,9 @@ import { ScriptReader } from './ScriptReader.jsx';
 import { PartSteps } from './PartSteps.jsx';
 import { SpecialtyTermsPanel } from './SpecialtyTermsPanel.jsx';
 import { sectionMinutes } from './specialtyTerms.js';
-import { resolveKnownText, uploadScriptChoices, uploadsMissingScript } from './uploadScript.js';
+import {
+  MAX_UPLOAD_SCRIPT_CHARS, SCRIPT_FILE_ACCEPT, readScriptFile, resolveKnownText, uploadScriptChoices, uploadsMissingScript,
+} from './uploadScript.js';
 import { shouldNudgePartTwo } from './submitFlow.js';
 import {
   createSubmission, errorText, formatSgt, getMe, getOverview, relativeFromNow, uploadAndSubmit, withdrawSubmission, needsTrainAgainConfirm,
@@ -53,6 +55,45 @@ function slug(text) {
 }
 
 // ── Collected files ──────────────────────────────────────────────────────
+
+/** The script read in an uploaded file: pasted, or loaded from a .txt file. */
+export function OwnScriptInput({ value, onChange, rows = 4, placeholder = 'Paste the exact text read in this recording, or upload it as a .txt file.', className }) {
+  const [error, setError] = useState('');
+  const [fileName, setFileName] = useState('');
+  const text = value || '';
+  const words = text.trim() ? text.trim().split(/\s+/u).length : 0;
+  return (
+    <div className={cn('space-y-1', className)}>
+      <textarea rows={rows} maxLength={MAX_UPLOAD_SCRIPT_CHARS} value={text} onChange={(event) => { setFileName(''); onChange(event.target.value); }} placeholder={placeholder} className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+        <label className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-1 font-medium text-slate-700 hover:bg-slate-50">
+          <Upload size={12} aria-hidden="true" /> Upload .txt
+          <input
+            type="file"
+            accept={SCRIPT_FILE_ACCEPT}
+            className="sr-only"
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              try {
+                const loaded = await readScriptFile(file);
+                setError('');
+                setFileName(file.name);
+                onChange(loaded);
+              } catch (err) {
+                setError(err.message || 'Could not read that file.');
+              }
+            }}
+          />
+        </label>
+        {fileName && <span className="[overflow-wrap:anywhere]">Loaded {fileName}</span>}
+        {words > 0 && <span>{words.toLocaleString()} words</span>}
+      </div>
+      {error && <p className="text-[11px] text-rose-700">{error}</p>}
+    </div>
+  );
+}
 
 // An uploaded file must say what was read in it (owner 2026-12-02): training
 // then labels its clips with that script, not the speech recogniser's guess.
@@ -100,9 +141,9 @@ function TakeRow({ take, onRemove, onScript = null }) {
             </select>
           </label>
           {take.scriptChoice === 'own' && (
-            <textarea rows={4} maxLength={150000} value={take.ownText || ''} onChange={(event) => onScript({ ownText: event.target.value })} placeholder="Paste the exact text read in this recording." className="w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm" />
+            <OwnScriptInput value={take.ownText} onChange={(ownText) => onScript({ ownText })} />
           )}
-          {missing && <p className="text-[11px] text-amber-700">Paste the script that was read, or choose “let AI write it”.</p>}
+          {missing && <p className="text-[11px] text-amber-700">Paste or upload (.txt) the script that was read, or choose “let AI write it”.</p>}
         </div>
       )}
     </li>

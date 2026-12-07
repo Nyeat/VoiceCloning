@@ -14,6 +14,7 @@ import {
   scenarioSections, termsAloneSections, termsMinutes,
 } from './specialtyTerms.js';
 import { TERM_FILE_ACCEPT, readTermsFile, termTemplateUrl } from './spreadsheetTerms.js';
+import { SCRIPT_FILE_ACCEPT, readScriptFile } from './uploadScript.js';
 
 const EXAMPLES = ['Gastroenterology — GI bleeding', 'Cardiology', 'Respiratory medicine', 'Paediatrics', 'Pharmacology'];
 const MODES = [
@@ -138,6 +139,7 @@ export function SpecialtyTermsPanel({ specialty, onSpecialtyChange, entries, onE
   const [count, setCount] = useState(TERM_COUNTS[0]);
   const [pasted, setPasted] = useState('');
   const [ownScript, setOwnScript] = useState('');
+  const [scriptFileError, setScriptFileError] = useState('');
   const [wrap, setWrap] = useState(true);
   const [newTerm, setNewTerm] = useState('');
   const [busy, setBusy] = useState(null); // { label, done, total }
@@ -310,7 +312,23 @@ export function SpecialtyTermsPanel({ specialty, onSpecialtyChange, entries, onE
 
               {mode === 'script' && (
                 <div className="space-y-3">
-                  <label htmlFor="own-script" className="block text-sm font-semibold text-slate-700">Paste the script you want to read</label>
+                  <label htmlFor="own-script" className="block text-sm font-semibold text-slate-700">Paste the script you want to read, or upload it as a .txt file</label>
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                    <Upload size={14} aria-hidden="true" /> Upload .txt
+                    <input
+                      type="file"
+                      accept={SCRIPT_FILE_ACCEPT}
+                      className="sr-only"
+                      disabled={working}
+                      onChange={async (event) => {
+                        const file = event.target.files?.[0];
+                        event.target.value = '';
+                        if (!file) return;
+                        try { setOwnScript(await readScriptFile(file)); setScriptFileError(''); } catch (err) { setScriptFileError(err.message || 'Could not read that file.'); }
+                      }}
+                    />
+                  </label>
+                  {scriptFileError && <p className="text-xs text-rose-700">{scriptFileError}</p>}
                   <textarea id="own-script" rows={9} value={ownScript} maxLength={MAX_OWN_SCRIPT_CHARS} disabled={working} onChange={(event) => setOwnScript(event.target.value)} placeholder={'Upper GI bleeding often presents with haematemesis or melaena.\n\nA blank line starts a new paragraph.'} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm leading-6 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20" />
                   <Button variant="dark" size="lg" onClick={readOwnScript} disabled={working || !ownScript.trim()}><FileText size={16} aria-hidden="true" /> Read this script</Button>
                   <p className="text-xs text-slate-500">Read exactly as written. Training uses this text for your recording, so medical terms are labelled with your spelling instead of the speech recogniser's guess.</p>

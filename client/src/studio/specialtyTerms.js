@@ -150,7 +150,7 @@ export function termsAloneSections(terms, startIndex = 0) {
 // read like the generated one and sent with the recording, so training labels
 // those clips with it. Paragraphs = blank-line breaks (or lines, when there
 // are none); about this many words go on one reading page.
-export const MAX_OWN_SCRIPT_CHARS = 150_000;
+export const MAX_OWN_SCRIPT_CHARS = 500_000;
 const OWN_SCRIPT_WORDS_PER_SECTION = 150;
 
 export function ownScriptSections(text, startIndex = 0) {
