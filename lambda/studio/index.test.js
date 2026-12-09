@@ -148,7 +148,7 @@ test('full workflow: queue, train, review, retrain, approve, book, test, feedbac
   const rejected = await h.call(boss, 'POST', `admin/jobs/${a1}/review`, { decision: 'reject', reasons: ['not-their-voice'] });
   assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
   const retry = rejected.body.jobs.find((j) => j.id === a1);
-  assert.ok(h.sent.some((m) => m.to.includes(alice) && /being retrained/u.test(m.subject)), 'the lecturer is told it is being retrained');
+  assert.ok(!h.sent.some((m) => m.to.includes(alice) && /retrain/iu.test(m.subject)), 'a reject emails the lecturer nothing');
   assert.equal(retry.status, 'queued');
   assert.equal(retry.sourceExpName, 'alice');
   assert.notEqual(retry.expName, 'alice');
@@ -881,7 +881,7 @@ test('super user uploads new audio for an approved set: retrains, status updates
   assert.equal(job.status, 'training', 'dispatched straight away');
   assert.equal(h.started.at(-1).expName, started.body.voiceName);
   assert.equal(h.started.at(-1).config.sourceExpName, started.body.voiceName);
-  assert.ok(h.sent.some((m) => m.to.includes(alice) && /being retrained/u.test(m.subject)), 'lecturer told');
+  assert.ok(!h.sent.some((m) => m.to.includes(alice) && /retrain/iu.test(m.subject)), 'new audio emails the lecturer nothing');
   const mine = (await h.call(alice, 'GET', 'me')).body.jobs[0];
   assert.equal(mine.status, 'training');
   assert.equal(mine.attempt, 2, 'their page shows Retraining');

@@ -1028,14 +1028,10 @@ export function createHandler({
             const job = wf.findJob(state, parts[2]);
             const slot = wf.upcomingSlotFor(state, job.ownerEmail, clock());
             await service.notify(job.id, 'voiceApproved', job.ownerEmail, templates.voiceApproved({ job, slot, env }));
-          } else {
-            // The lecturer hears that it is being retrained (their page shows "Retraining" too).
-            const job = wf.findJob(state, parts[2]);
-            if (!job.fixture && ['queued', 'training'].includes(job.status)) {
-              const estimate = wf.estimateQueue(state, { now: clock(), env }).find((entry) => entry.jobId === job.id) || null;
-              await service.notify(job.id, 'retraining', job.ownerEmail, templates.retraining({ job, estimate, env }));
-            }
           }
+          // A reject emails nobody: the lecturer's page shows "Retraining", and
+          // super users get "ready for review" when the retrain finishes. The
+          // lecturer's only email is the one Approve sends (Dr Ng, 2026-12-09).
           return ok(await adminView((await store.read()).state, email), {}, event);
         }
 
@@ -1235,12 +1231,7 @@ export function createHandler({
           });
           if (retrained?.releaseFor) await releaseGpuOf(retrained.releaseFor);
           await service.tick({ force: true }).catch((error) => console.warn('[studio] tick after new audio failed', error.message));
-          const { state } = await store.read();
-          const job = wf.findJob(state, parts[2]);
-          if (!job.fixture && ['queued', 'training'].includes(job.status)) {
-            const estimate = wf.estimateQueue(state, { now: clock(), env }).find((entry) => entry.jobId === job.id) || null;
-            await service.notify(job.id, 'retraining', job.ownerEmail, templates.retraining({ job, estimate, env, newAudio: true }));
-          }
+          // No lecturer email: as with a reject, they hear again only on Approve.
           return ok(await adminView((await store.read()).state, email), {}, event);
         }
 
