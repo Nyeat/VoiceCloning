@@ -3328,7 +3328,10 @@
   lecturer page no longer promise a "training done" email. GPU worker email was already off for Studio (notifyOwner:false).
 - Follow-up baac8f9 (owner): QC reject and "Retrain on new audio" no longer email the lecturer "being retrained"
   (template retraining deleted); only super users hear, via "ready for review" when the retrain finishes.
-  Tests: lambda studio 89 pass / same 4 sign-in fails. Pushed both branches. NOT DEPLOYED (no working deploy creds).
+  Tests: lambda studio 89 pass / same 4 sign-in fails. Pushed both branches.
+- DEPLOYED baac8f9 dev + staging (~12:45 SGT): pasted Identity-Switch creds -> sts assume-role
+  Liu_Teng_Yu_Intern2026 (ARN in scripts/staging-postlaunch.ps1) -> deploy-lambda + deploy-client -Mode studio.
+  Live App chunks on both contain "approve & email lecturer". Email behaviour not tried live (no training run).
 - Tests: index.test.js asserts no lecturer email at training finish and exactly one on approve; lambda studio 89 pass /
   same 4 sign-in fails; studio build OK. Commit d194ca1, pushed to codex/staging-multi-user-scaling + separate-containers-new.
 - NOT DEPLOYED: pasted creds are AWSReservedSSO_Identity-Switch-Role, denied lambda:GetFunctionConfiguration in
