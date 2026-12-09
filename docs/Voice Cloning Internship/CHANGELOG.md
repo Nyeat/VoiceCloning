@@ -3326,7 +3326,9 @@
   review". Approve stays the manual trigger: it sends ONE "passed quality control" email with the Studio link.
   Button now "Good — approve & email lecturer" + note (client/src/studio/StudioApp.jsx); receipt email and
   lecturer page no longer promise a "training done" email. GPU worker email was already off for Studio (notifyOwner:false).
-- Unchanged, still emailed to the lecturer: "being retrained" after a QC reject (ask Dr Ng whether to drop it too).
+- Follow-up baac8f9 (owner): QC reject and "Retrain on new audio" no longer email the lecturer "being retrained"
+  (template retraining deleted); only super users hear, via "ready for review" when the retrain finishes.
+  Tests: lambda studio 89 pass / same 4 sign-in fails. Pushed both branches. NOT DEPLOYED (no working deploy creds).
 - Tests: index.test.js asserts no lecturer email at training finish and exactly one on approve; lambda studio 89 pass /
   same 4 sign-in fails; studio build OK. Commit d194ca1, pushed to codex/staging-multi-user-scaling + separate-containers-new.
 - NOT DEPLOYED: pasted creds are AWSReservedSSO_Identity-Switch-Role, denied lambda:GetFunctionConfiguration in
