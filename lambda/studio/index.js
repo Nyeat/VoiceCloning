@@ -191,12 +191,10 @@ export function createStudioService({
 
     for (const event of events) {
       const job = wf.findJob(state, event.jobId);
+      // Only super users hear that training finished. The lecturer's first
+      // email after training is the one Approve sends, once QC passes
+      // (Dr Ng, 2026-12-09).
       await notify(job.id, event.kind, superuserEmails(state), templates[event.kind]({ job, env }));
-      // The lecturer hears once that their voice moved into quality control
-      // (not again for a retrain, and never for fixtures).
-      if (event.kind === 'readyForReview' && !job.fixture && !job.notifications.some((entry) => entry.kind === 'inQualityCheck')) {
-        await notify(job.id, 'inQualityCheck', job.ownerEmail, templates.inQualityCheck({ job, env }));
-      }
     }
 
     // Dispatch the next job when the GPU is up and its trainer is free.

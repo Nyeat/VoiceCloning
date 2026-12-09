@@ -115,10 +115,10 @@ function ReviewForm({ job, reasons, maxAttempts, onAction }) {
   return (
     <Card className="p-4 sm:p-5">
       <h3 className="font-semibold text-slate-900">Approve or retrain</h3>
-      <p className="mt-1 text-sm text-slate-600">Your check before the lecturer hears it. Test the voice first, then decide.</p>
+      <p className="mt-1 text-sm text-slate-600">Your check before the lecturer hears it. Test the voice first, then decide. Approving sends the lecturer one email with the link to test their voice; nothing is emailed to them before that.</p>
       {/* QC has exactly two outcomes (owner decision 2026-11-23): approve → assign test slot, or retrain on the same audio. */}
       <div className="mt-4 grid gap-2 sm:flex sm:flex-wrap">
-        <Button variant="success" onClick={() => onAction(() => reviewJob(job.id, { decision: 'approve', notes }))}><ThumbsUp size={15} /> Good — approve</Button>
+        <Button variant="success" onClick={() => onAction(() => reviewJob(job.id, { decision: 'approve', notes }))}><ThumbsUp size={15} /> Good — approve &amp; email lecturer</Button>
         <Button variant={mode === 'reject' ? 'danger' : 'outline'} aria-expanded={mode === 'reject'} onClick={() => setMode(mode === 'reject' ? '' : 'reject')}><ThumbsDown size={15} /> Not good — retrain</Button>
       </div>
       <textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="Notes (optional, kept with the review)" className="mt-3 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
@@ -1719,7 +1719,7 @@ function StudioSignIn() {
       headline="Your teaching voice, recorded, trained and tested in one place."
       lines={[
         ['Record at your session', 'We agree a time with you; the recording page opens for you then.'],
-        ['We train and check it', 'Follow its progress here; we email you when training is done and when it passes quality control.'],
+        ['We train and check it', 'Follow its progress here; we email you once it passes quality control.'],
         ['Test it, then tell us', 'A GPU of your own: chat, have it read text aloud, fix pronunciations, send feedback.'],
       ]}
       accent="from-[#052e2b] via-[#0f3d3a] to-[#1e1b4b]"

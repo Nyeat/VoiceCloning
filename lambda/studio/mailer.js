@@ -56,7 +56,7 @@ export const templates = {
           ? `Estimated training finish: ${eta} (position ${estimate.position || 1} in the queue; each voice takes about ${minutes} minutes).`
           : `Each voice takes about ${minutes} minutes to train; yours will start as soon as the GPU is free.`,
         'After training, our team checks the quality by listening to it. Quality control is done by people and can take longer than the training itself, so please allow extra time.',
-        'We will email you when your voice moves into quality control, and again once it passes, with a reserved time to test it.',
+        'We will email you once your voice passes quality control, with the link to test it.',
       ], record ? { label: 'See your submission', url: record } : null),
     };
   },
@@ -70,17 +70,6 @@ export const templates = {
         `Our team listened to your voice "${job.label}" and wants it closer to you, so it is being trained again on ${newAudio ? 'new recordings' : 'the same recordings'}. You do not need to do anything.`,
         estimate?.finishAt ? `It should finish around ${formatSgt(estimate.finishAt)} SGT, then goes back to quality control.` : 'When it finishes it goes back to quality control.',
         'We email you once it passes, with a reserved time to test your voice.',
-      ], studio ? { label: 'See its progress', url: studio } : null),
-    };
-  },
-  inQualityCheck({ job, env }) {
-    const { studio } = studioLinks(env);
-    return {
-      subject: `Your voice is in quality control: ${job.label}`,
-      ...layout('Training is done — your voice is in quality control', [
-        `Your voice "${job.label}" has finished training. Our team is now listening to it to check the quality.`,
-        'This is done by people, so it can take longer than training did. If something is not right we retrain it, which adds a little time.',
-        'We will email you once it passes, with a reserved time to test your voice.',
       ], studio ? { label: 'See its progress', url: studio } : null),
     };
   },
