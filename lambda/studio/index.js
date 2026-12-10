@@ -909,13 +909,8 @@ export function createHandler({
         // Their cancelled test slots no longer hold a GPU.
         if (sent?.releaseFor) await releaseGpuOf(sent.releaseFor);
         await service.tick({ force: true }).catch((error) => console.warn('[studio] tick after submit failed', error.message));
-        const { state } = await store.read();
-        // Receipt with the estimated finish, so the lecturer knows what to expect.
-        const submitted = wf.findJob(state, parts[1]);
-        const estimate = wf.estimateQueue(state, { now: clock(), env }).find((entry) => entry.jobId === submitted.id) || null;
-        await service.notify(submitted.id, 'submissionReceived', submitted.ownerEmail, templates.submissionReceived({
-          job: submitted, estimate, minutes: wf.trainingMinutes(state, env), env,
-        }));
+        // No receipt email (owner 2026-12-10): the lecturer's only email is the
+        // QC-approve one; the page itself shows the estimated finish.
         return ok(await lecturerView((await store.read()).state, email, passwordAccount, via), {}, event);
       }
 

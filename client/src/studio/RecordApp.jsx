@@ -276,7 +276,7 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
               emptyLabel="Me (my own voice)"
               idPrefix="for"
             />
-            {forEmail.trim() && forValid && <p className="text-xs text-slate-500">The voice goes to {forEmail.trim()}: they are emailed, and when they sign in they see its status and can test it.</p>}
+            {forEmail.trim() && forValid && <p className="text-xs text-slate-500">The voice goes to {forEmail.trim()}: they are emailed once it passes quality control, and when they sign in they see its status and can test it.</p>}
           </div>
         )}
         {superuser && (
@@ -397,7 +397,7 @@ function SubmittedDialog({ job, onClose }) {
           <li>2. Our team listens and checks the quality — sometimes we retrain it to get it right.</li>
           <li>3. <strong>We email you</strong> once it passes, with your reserved time to test it.</li>
         </ol>
-        <p className="mt-3 text-xs text-slate-500">We have emailed you this estimate. You can close this page; nothing else is needed from you.</p>
+        <p className="mt-3 text-xs text-slate-500">You can close this page; nothing else is needed from you. Sign in any time to see where it is.</p>
         <Button variant="dark" className="mt-5 w-full" onClick={onClose}>Got it</Button>
       </div>
     </div>

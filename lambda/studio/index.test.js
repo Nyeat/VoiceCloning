@@ -116,7 +116,7 @@ test('full workflow: queue, train, review, retrain, approve, book, test, feedbac
   assert.equal(h.started.length, 1, 'first job dispatched straight away');
   assert.equal(h.started[0].config.headless, true);
   assert.equal(h.started[0].config.notifyOwner, false);
-  assert.ok(h.sent.some((m) => m.to.includes(alice) && /received your recordings/u.test(m.subject)), 'receipt with ETA');
+  assert.ok(!h.sent.some((m) => m.to.includes(alice) && /received your recordings/u.test(m.subject)), 'no receipt email on submit');
   assert.equal((await h.call(bob, 'POST', 'submissions', { label: 'x' })).status, 400, 'consent is required');
   const b1 = await submit(h, bob, 'Bob');
   // One submission per person: Alice cannot send a second set while hers is in.
@@ -601,7 +601,7 @@ test('a super user can upload for someone: the voice is theirs to follow and tes
   const theirs = (await h.call(lee, 'GET', 'me')).body.jobs;
   assert.equal(theirs.length, 1, 'the person sees it when they sign in');
   assert.ok(['queued', 'training'].includes(theirs[0].status), theirs[0].status);
-  assert.ok(h.sent.some((m) => m.to.includes(lee)), 'and is emailed the receipt');
+  assert.ok(!h.sent.some((m) => m.to.includes(lee)), 'and is not emailed a receipt');
 });
 
 test('one voice, one run: no second voice for someone until their run is reset', async () => {

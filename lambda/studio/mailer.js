@@ -45,21 +45,6 @@ function layout(title, paragraphs, link) {
 }
 
 export const templates = {
-  submissionReceived({ job, estimate, minutes, env }) {
-    const { record } = studioLinks(env);
-    const eta = estimate?.finishAt ? formatSgt(estimate.finishAt) : '';
-    return {
-      subject: `We received your recordings: ${job.label}`,
-      ...layout('Your recordings are in the training queue', [
-        `Thank you — we received ${job.files.length} audio file(s) for "${job.label}".`,
-        eta
-          ? `Estimated training finish: ${eta} (position ${estimate.position || 1} in the queue; each voice takes about ${minutes} minutes).`
-          : `Each voice takes about ${minutes} minutes to train; yours will start as soon as the GPU is free.`,
-        'After training, our team checks the quality by listening to it. Quality control is done by people and can take longer than the training itself, so please allow extra time.',
-        'We will email you once your voice passes quality control, with the link to test it.',
-      ], record ? { label: 'See your submission', url: record } : null),
-    };
-  },
   recordingReminder({ slot, kind, env }) {
     const { studio } = studioLinks(env);
     const tomorrow = kind === 'day';
