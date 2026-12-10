@@ -1,5 +1,7 @@
 # Active TODO
 
+- [ ] Live-test baac8f9 (deployed dev + staging 2026-12-09) on staging: train a set -> lecturer gets no email;
+  reject -> none; approve -> exactly one (staff guide + test plan updated 2026-12-09).
 - [ ] Live-check 12-02 on staging: Part 1 + Part 2 ("My own script") -> read -> submit -> known-text.json has both files; reader full-screen
   auto-scroll + page change starts at top (phone + desktop); restored 33e975d features still there.
 

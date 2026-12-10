@@ -142,13 +142,13 @@ test('full workflow: queue, train, review, retrain, approve, book, test, feedbac
   assert.equal(job1.status, 'review');
   assert.ok(h.sent.some((m) => m.to.includes(boss) && /ready for review/u.test(m.subject)));
   assert.equal(h.started.at(-1).email, bob, 'bob\'s set next');
-  assert.ok(h.sent.some((m) => m.to.includes(alice) && /quality control/u.test(m.subject)), 'lecturer told it is in QC');
+  assert.ok(!h.sent.some((m) => m.to.includes(alice) && /quality control/u.test(m.subject)), 'lecturer NOT emailed when training finishes');
 
   // Reject -> new voice name trained from the same recordings, queued at the back.
   const rejected = await h.call(boss, 'POST', `admin/jobs/${a1}/review`, { decision: 'reject', reasons: ['not-their-voice'] });
   assert.equal(rejected.status, 200, JSON.stringify(rejected.body));
   const retry = rejected.body.jobs.find((j) => j.id === a1);
-  assert.ok(h.sent.some((m) => m.to.includes(alice) && /being retrained/u.test(m.subject)), 'the lecturer is told it is being retrained');
+  assert.ok(!h.sent.some((m) => m.to.includes(alice) && /retrain/iu.test(m.subject)), 'a reject emails the lecturer nothing');
   assert.equal(retry.status, 'queued');
   assert.equal(retry.sourceExpName, 'alice');
   assert.notEqual(retry.expName, 'alice');
@@ -165,8 +165,9 @@ test('full workflow: queue, train, review, retrain, approve, book, test, feedbac
   assert.equal(h.started.find((s) => s.expName === retry.expName).config.sourceExpName, 'alice');
 
   // Approve -> lecturer emailed. Super user books ONE test time for both (one GPU each) and publishes.
+  assert.equal(h.sent.filter((m) => m.to.includes(alice) && /passed quality control/u.test(m.subject)).length, 0, 'nothing before QC approves');
   assert.equal((await h.call(boss, 'POST', `admin/jobs/${a1}/review`, { decision: 'approve' })).status, 200);
-  assert.ok(h.sent.some((m) => m.to.includes(alice) && /passed quality control/u.test(m.subject)));
+  assert.equal(h.sent.filter((m) => m.to.includes(alice) && /passed quality control/u.test(m.subject)).length, 1, 'exactly one email on approve');
   assert.equal((await h.call(boss, 'POST', `admin/jobs/${b1}/review`, { decision: 'approve' })).status, 200);
   const at = (m) => new Date(T0 + m * MIN).toISOString();
   assert.equal((await h.call(boss, 'POST', 'admin/slots', { kind: 'test', start: at(300), end: at(320) })).status, 400, 'test slot needs a person');
@@ -895,7 +896,7 @@ test('super user uploads new audio for an approved set: retrains, status updates
   assert.equal(job.status, 'training', 'dispatched straight away');
   assert.equal(h.started.at(-1).expName, started.body.voiceName);
   assert.equal(h.started.at(-1).config.sourceExpName, started.body.voiceName);
-  assert.ok(h.sent.some((m) => m.to.includes(alice) && /being retrained/u.test(m.subject)), 'lecturer told');
+  assert.ok(!h.sent.some((m) => m.to.includes(alice) && /retrain/iu.test(m.subject)), 'new audio emails the lecturer nothing');
   const mine = (await h.call(alice, 'GET', 'me')).body.jobs[0];
   assert.equal(mine.status, 'training');
   assert.equal(mine.attempt, 2, 'their page shows Retraining');

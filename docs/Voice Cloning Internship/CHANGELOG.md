@@ -3319,3 +3319,20 @@
 - Tests: client uploadScript + specialtyTerms 17/17; lambda studio 89 pass / same 4 sign-in fails; studio build OK.
 - DEPLOYED c97dce0 dev + staging (~11:40 SGT): deploy-lambda + studio site; live App chunks contain "Upload .txt".
   Not clicked through in a browser.
+
+## 2026-12-09 — Lecturer emailed only after QC approves (Dr Ng)
+- Removed the "Your voice is in quality control" email sent to the lecturer when training finished
+  (lambda/studio/index.js tick; template inQualityCheck deleted from mailer.js). Super users still get "ready for
+  review". Approve stays the manual trigger: it sends ONE "passed quality control" email with the Studio link.
+  Button now "Good — approve & email lecturer" + note (client/src/studio/StudioApp.jsx); receipt email and
+  lecturer page no longer promise a "training done" email. GPU worker email was already off for Studio (notifyOwner:false).
+- Follow-up baac8f9 (owner): QC reject and "Retrain on new audio" no longer email the lecturer "being retrained"
+  (template retraining deleted); only super users hear, via "ready for review" when the retrain finishes.
+  Tests: lambda studio 89 pass / same 4 sign-in fails. Pushed both branches.
+- DEPLOYED baac8f9 dev + staging (~12:45 SGT): pasted Identity-Switch creds -> sts assume-role
+  Liu_Teng_Yu_Intern2026 (ARN in scripts/staging-postlaunch.ps1) -> deploy-lambda + deploy-client -Mode studio.
+  Live App chunks on both contain "approve & email lecturer". Email behaviour not tried live (no training run).
+- Tests: index.test.js asserts no lecturer email at training finish and exactly one on approve; lambda studio 89 pass /
+  same 4 sign-in fails; studio build OK. Commit d194ca1, pushed to codex/staging-multi-user-scaling + separate-containers-new.
+- NOT DEPLOYED: pasted creds are AWSReservedSSO_Identity-Switch-Role, denied lambda:GetFunctionConfiguration in
+  ap-northeast-2; deploy-lambda stopped at its first read, nothing changed.
