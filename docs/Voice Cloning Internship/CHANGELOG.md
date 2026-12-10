@@ -3320,6 +3320,20 @@
 - DEPLOYED c97dce0 dev + staging (~11:40 SGT): deploy-lambda + studio site; live App chunks contain "Upload .txt".
   Not clicked through in a browser.
 
+## 2026-12-07 — Duplicate empty studio entries (cleanup list)
+- Cause (staging state): mingrong324 started a set twice 4 s apart (03:20:01/05 UTC); each POST submissions
+  made a new 'uploading' job. Same person, same email; not a sign-in/account issue; no emails sent for them.
+- Fix: POST submissions reuses the person's unsent (uploading, no files) set from the same submitter instead of
+  adding another (lambda/studio/index.js); RecordApp.jsx submit() has a ref lock against a double tap.
+- Tests: new index.test.js case passes; lambda studio 75/79, the same 4 sign-in fails as before. Client not built/linted
+  (no eslint config). Commit d2a0579 DEPLOYED dev + staging (~15:25 SGT, deploy-lambda + studio site, both
+  "done", not clicked through in a browser). Staging duplicate b19b031b NOT yet cancelled (auto-mode check gave no
+  verdict); one-off lambda/studio/_dedupe_once.mjs left untracked for it.
+- Security: gpu-worker/.env.gpuworker.deployment* has a real Gmail app password (EMAIL_PASS) committed since
+  59db40b (2026-05-08). Not changed in git; blanked only in the handover zip. Revoke it and move it to live env.
+- Handover: Downloads "Voice Cloning Platform - Simple Guide.docx" (3 pp) + "... - Full Technical Reference.docx"
+  (15 pp) + VoiceCloning-project.zip (no docs/, .git, node_modules, .codex-logs, .tmp; secrets blanked).
+
 ## 2026-12-09 — Lecturer emailed only after QC approves (Dr Ng)
 - Removed the "Your voice is in quality control" email sent to the lecturer when training finished
   (lambda/studio/index.js tick; template inQualityCheck deleted from mailer.js). Super users still get "ready for
@@ -3336,3 +3350,12 @@
   same 4 sign-in fails; studio build OK. Commit d194ca1, pushed to codex/staging-multi-user-scaling + separate-containers-new.
 - NOT DEPLOYED: pasted creds are AWSReservedSSO_Identity-Switch-Role, denied lambda:GetFunctionConfiguration in
   ap-northeast-2; deploy-lambda stopped at its first read, nothing changed.
+
+## 2026-12-10 — No submit receipt email to the lecturer
+- Owner got "We received your recordings" on submit; it was kept on purpose on 12-09, owner wants it gone too.
+  Removed the send in POST submissions/:id/submit (lambda/studio/index.js) and template submissionReceived
+  (mailer.js); RecordApp.jsx no longer says "We have emailed you this estimate". Lecturer's only email = QC approve.
+- Tests: index.test.js now asserts no receipt email (self + for-someone); lambda studio 90 pass / same 4 sign-in
+  fails; studio build OK. Commit f46d53e.
+- DEPLOYED f46d53e dev + staging (~11:25 SGT): assume-role Liu_Teng_Yu_Intern2026 -> deploy-lambda + deploy-client
+  -Mode studio, all four exit 0. Not tried live (no submit done).

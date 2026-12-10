@@ -23,10 +23,10 @@ Last updated: 2026-11-30
   only, line map = real stage first, code super users list voices, no inference GPU from training, slot move keeps GPU if next slot < 60 min.
 - 12-02 DEPLOYED: Retrain on new audio (bdbef10), own Part 2 script, per-file scripts, reader auto-scroll. Dev branch had
   drifted behind staging, rolling back 8 studio commits ~2 h; merged + redeployed (CHANGELOG 12-02). Check `git log HEAD..origin/codex/staging-multi-user-scaling` first.
+- 12-07 d2a0579 DEPLOYED, NOT pushed (no duplicate send rows). Open: withdraw staging dup b19b031b, push, revoke committed Gmail pw (CHANGELOG 12-07).
 - One tree: Dev `separate-containers-new` = Staging `codex/staging-multi-user-scaling` (same commit); runtime
   config owns the differences (Staging hides advanced settings, Dev does not autoscale, Dev has no Faculty).
-- Staging remains the sole authoring surface via Faculty. Publishing mirrors only the selected
-  cloned-voice snapshot and category to Dev; training, analytics and transcripts stay isolated.
+- Staging = sole authoring surface (Faculty); publish mirrors only the voice snapshot + category to Dev.
 - ElevenLabs stock voices bypass the cloned-voice coordinator.
 ## Verification Status (read this first)
 
