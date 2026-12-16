@@ -3371,4 +3371,6 @@
   email + upload-for person; restored on reload with a notice, cleared on submit. Audio written once per file.
 - Files: lambda/studio/index.js, index.test.js, client/src/studio/studioApi.js, RecordApp.jsx, takeDraftStore.js.
 - Tests: lambda studio 45 pass / same 4 pre-existing sign-in fails (new S3-script test passes); client studio tests
-  61 pass; studio build OK. Untested: real browser submit, IndexedDB restore. NOT DEPLOYED.
+  61 pass; studio build OK. Untested: real browser submit, IndexedDB restore.
+- DEPLOYED 274bc10 dev + staging (assume-role -> deploy-lambda + deploy-client -Mode studio, all exit 0); live App
+  chunks on both contain knownTextUploaded.
