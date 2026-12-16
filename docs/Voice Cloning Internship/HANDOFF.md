@@ -3,6 +3,7 @@
 Last updated: 2026-11-30
 
 ## Current State
+- 12-16 NOT deployed: Studio scripts via S3 (WAF 8 KB) + unsent audio in IndexedDB; next deploy + test (CHANGELOG 12-16).
 - 11-17..11-21 (CHANGELOG): training login redesign, GPU wait popups, coordinator overflow/dwell/boot retry, scale-in 30 min
   (fixed GPU idle-off 40), GPU_PAUSED, LT v42 default (v41 rollback); training site GPU belongs to the starting account (7b8c964).
 - 11-20/21 Voice Studio live (10cd835..07b0494/4227e31, CHANGELOG 11-21): sessions->queue->QC->test slots, email sign-in,

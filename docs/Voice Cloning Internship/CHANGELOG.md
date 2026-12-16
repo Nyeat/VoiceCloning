@@ -3359,3 +3359,16 @@
   fails; studio build OK. Commit f46d53e.
 - DEPLOYED f46d53e dev + staging (~11:25 SGT): assume-role Liu_Teng_Yu_Intern2026 -> deploy-lambda + deploy-client
   -Mode studio, all four exit 0. Not tried live (no submit done).
+
+## 2026-12-16 — Studio submit with many transcripts failed silently; unsent audio kept in browser
+- Repro (owner video): 7 uploads with pasted scripts (43 min) -> Submit -> upload to ~82% -> back to "Submit for
+  training", no error. Cause: per-file scripts rode in the /submit JSON body (standard script alone ~25 KB); the
+  CloudFront WAF refuses bodies > 8 KB with a 403. The error went to the page-top Notice, out of sight.
+- Fix: presign routes (submissions/:id/presign, admin new-audio) also return knownTextUpload (presigned PUT for
+  datasets/<voice>/known-text.upload.json); client PUTs the scripts there and submits knownTextUploaded:true; server
+  reads it (400 if missing). Old clients/servers fall back to inline knownText. Error now also shown by Submit.
+- Recording page keeps unsent takes + scripts in IndexedDB (client/src/studio/takeDraftStore.js), per signed-in
+  email + upload-for person; restored on reload with a notice, cleared on submit. Audio written once per file.
+- Files: lambda/studio/index.js, index.test.js, client/src/studio/studioApi.js, RecordApp.jsx, takeDraftStore.js.
+- Tests: lambda studio 45 pass / same 4 pre-existing sign-in fails (new S3-script test passes); client studio tests
+  61 pass; studio build OK. Untested: real browser submit, IndexedDB restore. NOT DEPLOYED.

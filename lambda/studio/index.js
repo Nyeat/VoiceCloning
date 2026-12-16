@@ -36,6 +36,23 @@ const codeHash = (email, code) => createHash('sha256').update(`studio-sign-in:${
 const STUDIO_IDENTITY = Object.freeze({ allowExternal: true });
 const AUDIO_EXTS = new Set(['.wav', '.mp3', '.ogg', '.flac', '.m4a']);
 const MAX_FILES = 100;
+
+// The reading scripts sent with a set go to S3 like the audio does: in the
+// submit body they pass the CloudFront WAF's 8 KB body limit (a full standard
+// script alone is ~25 KB) and the submit is refused with a bare 403.
+const knownTextUploadKey = (expName) => `training/datasets/${expName}/known-text.upload.json`;
+async function presignKnownText(service, expName) {
+  const key = knownTextUploadKey(expName);
+  const { url } = await service.presign(key, 'application/json');
+  return { key, url };
+}
+// body.knownText is still read for a client from before the S3 upload.
+async function sentKnownText(service, body, expName) {
+  if (!body.knownTextUploaded) return body.knownText;
+  const stored = await service.readJson(knownTextUploadKey(expName));
+  if (!stored) throw wf.clientError(400, 'The reading scripts did not reach storage; please submit again');
+  return stored.knownText;
+}
 const TICK_INTERVAL_MS = 45_000;
 // A run the worker no longer reports is declared lost only after this long, so
 // a worker restart mid-dispatch is not mistaken for a failure.
@@ -856,7 +873,7 @@ export function createHandler({
           const { url } = await service.presign(key, file.type || 'audio/wav');
           uploads.push({ name: file.name, filename: safeName, key, url });
         }
-        return ok({ uploads }, {}, event);
+        return ok({ uploads, knownTextUpload: await presignKnownText(service, job.sourceExpName) }, {}, event);
       }
 
       if (route === 'POST submissions/:id/submit') {
@@ -881,7 +898,7 @@ export function createHandler({
         const totalSeconds = wf.assertEnoughAudio(Object.fromEntries(files.map((file) => [file.name, seconds[`${prefix}${file.name}`]])));
         // Part 2 readings come with the script they read; training labels those clips with it
         // instead of the speech recogniser's guess at the medical terms.
-        const known = knownTextFiles(body.knownText, { prefix, keys: files.map((file) => `${prefix}${file.name}`) });
+        const known = knownTextFiles(await sentKnownText(service, body, job.sourceExpName), { prefix, keys: files.map((file) => `${prefix}${file.name}`) });
         if (Object.keys(known).length > 0) {
           await service.writeJson(`training/datasets/${job.sourceExpName}/known-text.json`, { version: 1, specialty: job.specialty || '', files: known });
         }
@@ -1197,7 +1214,7 @@ export function createHandler({
             const { url } = await service.presign(key, file.type || 'audio/wav');
             uploads.push({ name: file.name, filename: safeName, key, url });
           }
-          return ok({ uploads, voiceName: result.sourceExpName }, {}, event);
+          return ok({ uploads, voiceName: result.sourceExpName, knownTextUpload: await presignKnownText(service, result.sourceExpName) }, {}, event);
         }
 
         if (route === 'POST admin/jobs/:id/new-audio/submit') {
@@ -1220,7 +1237,7 @@ export function createHandler({
           const seconds = body.seconds && typeof body.seconds === 'object' ? body.seconds : {};
           const totalSeconds = wf.assertEnoughAudio(Object.fromEntries(files.map((file) => [file.name, seconds[`${prefix}${file.name}`]])));
           // A script read in a file labels its clips (as Part 2 does on the record page).
-          const known = knownTextFiles(body.knownText, { prefix, keys: files.map((file) => `${prefix}${file.name}`) });
+          const known = knownTextFiles(await sentKnownText(service, body, pending.pendingAudio.sourceExpName), { prefix, keys: files.map((file) => `${prefix}${file.name}`) });
           if (Object.keys(known).length > 0) {
             await service.writeJson(`training/datasets/${pending.pendingAudio.sourceExpName}/known-text.json`, { version: 1, specialty: pending.specialty || '', files: known });
           }

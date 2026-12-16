@@ -47,13 +47,27 @@ async function putAll(uploads, files, onProgress) {
 }
 
 /**
+ * The reading scripts go to S3 by presigned PUT, not in the submit body: the
+ * site's WAF refuses any request body over 8 KB, and one full standard script
+ * is ~25 KB. Returns the submit-body fields that point the server at them.
+ */
+async function sendKnownText(target, knownText) {
+  if (Object.keys(knownText).length === 0) return {};
+  // A server from before the S3 upload offers no target: send them inline as before.
+  if (!target?.url) return { knownText };
+  const file = new File([JSON.stringify({ version: 1, knownText })], 'reading-scripts.json', { type: 'application/json' });
+  await putWithProgress(target.url, file, () => {});
+  return { knownTextUploaded: true };
+}
+
+/**
  * Super user: replace a trained set's audio and retrain on it (owner 2026-12-02).
  * items = [{ file, duration }]; reasons/overrides say what the retrain focuses on.
  * The old recordings and voices stay; the set goes back on the line.
  */
 export async function retrainWithNewAudio(jobId, items, { reasons = [], notes = '', overrides = {}, onProgress, confirmed = false } = {}) {
   const files = items.map((item) => item.file);
-  const { uploads } = (await api.post(`/studio/admin/jobs/${enc(jobId)}/new-audio`, {
+  const { uploads, knownTextUpload } = (await api.post(`/studio/admin/jobs/${enc(jobId)}/new-audio`, {
     files: files.map((file) => ({ name: file.name, type: file.type || 'audio/wav', size: file.size })), confirmed,
   })).data;
   await putAll(uploads, files, onProgress);
@@ -64,7 +78,7 @@ export async function retrainWithNewAudio(jobId, items, { reasons = [], notes = 
     if (items[index].knownText?.trim()) knownText[upload.key] = items[index].knownText;
   });
   return (await api.post(`/studio/admin/jobs/${enc(jobId)}/new-audio/submit`, {
-    keys: uploads.map((u) => u.key), seconds, reasons, notes, overrides, ...(Object.keys(knownText).length ? { knownText } : {}),
+    keys: uploads.map((u) => u.key), seconds, reasons, notes, overrides, ...(await sendKnownText(knownTextUpload, knownText)),
   })).data;
 }
 
@@ -74,7 +88,7 @@ export async function retrainWithNewAudio(jobId, items, { reasons = [], notes = 
  */
 export async function uploadAndSubmit(jobId, items, { onProgress } = {}) {
   const files = items.map((item) => item.file);
-  const { uploads } = (await api.post(`/studio/submissions/${enc(jobId)}/presign`, {
+  const { uploads, knownTextUpload } = (await api.post(`/studio/submissions/${enc(jobId)}/presign`, {
     files: files.map((file) => ({ name: file.name, type: file.type || 'audio/wav', size: file.size })),
   })).data;
   await putAll(uploads, files, onProgress);
@@ -90,7 +104,7 @@ export async function uploadAndSubmit(jobId, items, { onProgress } = {}) {
     if (items[index].knownText) knownText[upload.key] = items[index].knownText;
   });
   return (await api.post(`/studio/submissions/${enc(jobId)}/submit`, {
-    keys: uploads.map((u) => u.key), sources, seconds, ...(Object.keys(knownText).length ? { knownText } : {}),
+    keys: uploads.map((u) => u.key), sources, seconds, ...(await sendKnownText(knownTextUpload, knownText)),
   })).data;
 }
 

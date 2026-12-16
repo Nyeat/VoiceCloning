@@ -20,6 +20,7 @@ import {
   MAX_UPLOAD_SCRIPT_CHARS, SCRIPT_FILE_ACCEPT, readScriptFile, resolveKnownText, uploadScriptChoices, uploadsMissingScript,
 } from './uploadScript.js';
 import { shouldNudgePartTwo } from './submitFlow.js';
+import { draftKey, loadDraft, saveDraft } from './takeDraftStore.js';
 import {
   createSubmission, errorText, formatSgt, getMe, getOverview, relativeFromNow, uploadAndSubmit, withdrawSubmission, needsTrainAgainConfirm,
 } from './studioApi.js';
@@ -168,7 +169,7 @@ function PartChecklist({ partsDone }) {
 
 // onContinue: set while Part 2 is still to do (see shouldNudgePartTwo); it then
 // leads the panel and Submit becomes a quiet "skip" link, since submitting locks the set.
-function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone, onContinue = null, superuser = false, forPerson = null }) {
+function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone, onContinue = null, superuser = false, forPerson = null, error = '' }) {
   const inputRef = useRef(null);
   const [settings, setSettings] = useState({ skipDenoise: true });
   const [dragging, setDragging] = useState(false);
@@ -310,6 +311,8 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
             Submit for training
           </Button>
         )}
+        {/* Also shown here: the page-top notice is out of sight from this button. */}
+        {error && !submitting && <Notice tone="error">{error}</Notice>}
         <p className="flex gap-2 text-xs leading-5 text-slate-500">
           <Mail size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
           After training, our team checks the quality. We email you once it passes, with a time slot to test your voice.
@@ -450,6 +453,27 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
   const consentMissing = needsConsent && !consent;
   useEffect(() => { if (consentMissing) setConsentOpen(true); }, [consentMissing]);
 
+  // Unsent audio and its scripts are kept in this browser until submitted.
+  const draftId = draftKey(email, forPerson?.email);
+  const [draftLoaded, setDraftLoaded] = useState(false);
+  const [restoredCount, setRestoredCount] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setDraftLoaded(false);
+    loadDraft(draftId).then((saved) => {
+      if (!live) return;
+      if (saved.length) setTakes((current) => [...saved, ...current]);
+      setRestoredCount(saved.length);
+      setDraftLoaded(true);
+    });
+    return () => { live = false; };
+  }, [draftId]);
+  useEffect(() => {
+    if (!draftLoaded || !email) return undefined;
+    const id = window.setTimeout(() => saveDraft(draftId, takes), 400);
+    return () => window.clearTimeout(id);
+  }, [draftId, draftLoaded, email, takes]);
+
   const refresh = useCallback(() => getMe().then(setMe).catch((err) => setError(errorText(err, 'Could not load your submissions'))), []);
   useEffect(() => {
     refresh();
@@ -568,6 +592,9 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
           </Notice>
         )}
         {error && <Notice tone="error">{error}</Notice>}
+        {restoredCount > 0 && takes.length > 0 && (
+          <Notice tone="info">Your {restoredCount} unsent file{restoredCount === 1 ? ' and its script were' : 's and their scripts were'} kept from last time. They stay in this browser until you submit.</Notice>
+        )}
         {slotConfirm && (
           <Notice tone="warn" className="space-y-2">
             <p>{slotConfirm.message}</p>
@@ -637,7 +664,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
               )}
             </div>
           </div>
-          <FilesPanel takes={takes} setTakes={setTakes} onSubmit={submit} submitting={submitting} progress={progress} partsDone={partsDone} onContinue={shouldNudgePartTwo({ part, hasAudio: takes.length > 0, partTwoDone: partsDone[1], partTwoSkipped }) ? () => setPart(2) : null} superuser={me?.role === 'superuser'} forPerson={forPerson} />
+          <FilesPanel takes={takes} setTakes={setTakes} onSubmit={submit} submitting={submitting} progress={progress} partsDone={partsDone} onContinue={shouldNudgePartTwo({ part, hasAudio: takes.length > 0, partTwoDone: partsDone[1], partTwoSkipped }) ? () => setPart(2) : null} superuser={me?.role === 'superuser'} forPerson={forPerson} error={error} />
         </div>
 
         {!embedded && <MySubmissions me={me} onWithdraw={withdraw} />}

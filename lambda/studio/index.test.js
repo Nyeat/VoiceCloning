@@ -15,7 +15,7 @@ const SESSION_KEYS = (() => {
 const T0 = Date.parse('2026-11-20T01:00:00Z');
 const MIN = 60_000;
 
-function harness({ realAuth = false, googleVerifier = null, callModel = undefined, preloadAnswer = null, voiceFailures = [] } = {}) {
+function harness({ realAuth = false, googleVerifier = null, callModel = undefined, preloadAnswer = null, voiceFailures = [], stored = {} } = {}) {
   const written = [];
   let now = T0;
   let ids = 0;
@@ -45,7 +45,7 @@ function harness({ realAuth = false, googleVerifier = null, callModel = undefine
     startGpu: async () => ({ started: true }),
     presign: async (key) => ({ url: `https://s3/${key}` }),
     head: async () => ({ size: 1000 }),
-    readJson: async () => null,
+    readJson: async (key) => stored[key] ?? null,
     writeJson: async (key, value) => { written.push({ key, value }); },
     ...(callModel ? { callModel } : {}),
     applyPronunciation: async () => ({ ready: true }),
@@ -704,6 +704,29 @@ test('Part 2: a submission saves the script read for each recording, for trainin
   assert.deepEqual(saved.value.files, { 'terms.wav': 'Melaena means black, tarry stool.' });
   assert.equal(saved.value.specialty, 'GI bleeding');
   assert.equal(submitted.body.jobs[0].specialty, 'GI bleeding');
+});
+
+test('Part 2: long scripts go to S3, not the submit body (the WAF refuses bodies over 8 KB)', async () => {
+  const stored = {};
+  const h = harness({ stored });
+  const user = 'dana@ntu.edu.sg';
+  const created = await h.call(user, 'POST', 'submissions', { label: 'Dana', consent: { accepted: true, version: 'test-1' } });
+  const id = created.body.jobId;
+  const presigned = await h.call(user, 'POST', `submissions/${id}/presign`, { files: [{ name: 'reading.wav', type: 'audio/wav' }] });
+  const { knownTextUpload } = presigned.body;
+  assert.match(knownTextUpload.key, /^training\/datasets\/[^/]+\/known-text\.upload\.json$/u);
+  assert.equal(knownTextUpload.url, `https://s3/${knownTextUpload.key}`);
+  const [reading] = presigned.body.uploads.map((u) => u.key);
+  const script = 'The quick brown fox. '.repeat(1500);
+  const missing = await h.call(user, 'POST', `submissions/${id}/submit`, { keys: [reading], seconds: { [reading]: 700 }, knownTextUploaded: true });
+  assert.equal(missing.status, 400, 'a script that never reached storage is not silently dropped');
+  stored[knownTextUpload.key] = { version: 1, knownText: { [reading]: script } };
+  const body = { keys: [reading], seconds: { [reading]: 700 }, knownTextUploaded: true };
+  assert.ok(JSON.stringify(body).length < 8 * 1024);
+  const submitted = await h.call(user, 'POST', `submissions/${id}/submit`, body);
+  assert.equal(submitted.status, 200, JSON.stringify(submitted.body));
+  const saved = h.written.find((entry) => entry.key.endsWith('/known-text.json'));
+  assert.equal(saved.value.files['reading.wav'], script.trim());
 });
 
 test('Part 2: a submission without known text writes no known-text file', async () => {

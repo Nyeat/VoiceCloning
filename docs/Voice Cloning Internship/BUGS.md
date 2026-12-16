@@ -1,5 +1,7 @@
 # Bugs
 
+- Fixed in code 2026-12-16 (NOT deployed): Studio submit with several pasted scripts failed silently (WAF 8 KB body
+  403; error only at page top). Scripts now go to S3 by presigned PUT; error shown beside Submit.
 - Fixed in code 2026-11-25 (915ea21, NOT deployed): retraining a name reused its old sliced clips ("sliced audio already
   exists"), ignoring new recordings (cs-nathanael-ng_5: 25-min WAV never sliced, quality gate failed on 3 old clips).
 - Fixed 2026-11-25 (28eca7d deployed): a voice that cannot speak looped GPUs for an hour (boot restart loop, health
