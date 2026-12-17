@@ -9,7 +9,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  AlertTriangle, CheckCircle2, Download, Loader2, MessageCircle, Mic, Play, ScanSearch, Send, Square, Volume2,
+  AlertTriangle, CheckCircle2, Download, Loader2, MessageCircle, Mic, Play, RotateCcw, ScanSearch, Send, Square, Volume2,
 } from 'lucide-react';
 import { createLiveChatSocket } from '@/services/liveChatSocket.js';
 import { acquireApiToken, shouldAttachApiToken } from '@/auth/msalClient.js';
@@ -294,11 +294,14 @@ async function joinWavBlobs(blobs) {
 // Speaks text in the voice, sentence by sentence (Live Fast), fetching the next
 // sentence while the current one plays. progress: { done, total, phase } where
 // phase is 'generating' (waiting for the first audio of a sentence) or 'playing'.
+// speak() resolves to the whole reading as one WAV (null if stopped early), so
+// it can be played again in one go with replay(url): no waits between sentences.
 function useSpeaker(voiceName) {
   const [speaking, setSpeaking] = useState(false);
   const [progress, setProgress] = useState({ done: 0, total: 0, phase: '' });
   const [waiting, setWaiting] = useState(false);
   const [download, setDownload] = useState(null); // { url, name } of the last complete reading
+  const [replaying, setReplaying] = useState(null); // url of the clip being played again
   const stopRef = useRef(false);
   const audioRef = useRef(null);
 
@@ -322,6 +325,8 @@ function useSpeaker(voiceName) {
     const sentences = splitSentences(prepareSpeechText(text));
     if (sentences.length === 0) return;
     noteTestActivity();
+    audioRef.current?.pause();
+    setReplaying(null);
     stopRef.current = false;
     setSpeaking(true);
     setDownload(null);
@@ -351,7 +356,9 @@ function useSpeaker(voiceName) {
       if (!stopRef.current && clips.length === sentences.length) {
         const joined = await joinWavBlobs(clips);
         if (joined) setDownload({ url: URL.createObjectURL(joined), name: `${voiceName}-reading.wav` });
+        return joined;
       }
+      return null;
     } finally {
       setSpeaking(false);
       setWaiting(false);
@@ -362,9 +369,23 @@ function useSpeaker(voiceName) {
     stopRef.current = true;
     audioRef.current?.pause();
     setSpeaking(false);
+    setReplaying(null);
   }
 
-  return { speak, stop, speaking, progress, waiting, download };
+  // Plays a finished reading again (the caller owns the url).
+  function replay(url) {
+    stop();
+    noteTestActivity();
+    const audio = new Audio(url);
+    audioRef.current = audio;
+    setReplaying(url);
+    const done = () => setReplaying((current) => (current === url ? null : current));
+    audio.onended = done;
+    audio.onerror = done;
+    audio.play().catch(done);
+  }
+
+  return { speak, stop, replay, speaking, replaying, progress, waiting, download };
 }
 
 function SpeakProgress({ speaker }) {
@@ -436,6 +457,11 @@ function ReadAloud({ voiceName, ready, onPickWord }) {
           {scanning ? <Loader2 size={15} className="animate-spin" /> : <ScanSearch size={15} />} Scan text
         </Button>
         {speaker.download && !speaker.speaking && (
+          speaker.replaying === speaker.download.url
+            ? <Button variant="outline" size="lg" className="flex-1 sm:flex-none" onClick={speaker.stop}><Square size={15} /> Stop</Button>
+            : <Button variant="outline" size="lg" className="flex-1 sm:flex-none" onClick={() => speaker.replay(speaker.download.url)}><RotateCcw size={15} /> Play again</Button>
+        )}
+        {speaker.download && !speaker.speaking && (
           <a href={speaker.download.url} download={speaker.download.name} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:w-auto sm:px-5 sm:text-base">
             <Download size={15} /> Download audio
           </a>
@@ -463,6 +489,18 @@ function ReadAloud({ voiceName, ready, onPickWord }) {
   );
 }
 
+// Under a reply: play its whole clip again in one go. A reply whose speaking
+// was cut short has no clip yet, so it is spoken (and kept) again.
+function ReplayButton({ message, speaker, onSpeak }) {
+  const base = 'mt-1 inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800';
+  if (message.audioUrl && speaker.replaying === message.audioUrl) {
+    return <button type="button" className={base} onClick={speaker.stop}><Square size={12} /> Stop</button>;
+  }
+  if (message.audioUrl) return <button type="button" className={base} onClick={() => speaker.replay(message.audioUrl)}><RotateCcw size={12} /> Play again</button>;
+  if (speaker.speaking) return null;
+  return <button type="button" className={base} onClick={onSpeak}><Play size={12} /> Play</button>;
+}
+
 // Chat with the voice: type a question, the assistant answers in a few
 // sentences, and the answer is spoken in the picked voice (Live Fast).
 const CHAT_PROMPT = 'You are a friendly assistant helping a lecturer hear how their cloned voice sounds. '
@@ -484,8 +522,20 @@ function VoiceChat({ voiceName, ready }) {
   const replyRef = useRef('');
   const listRef = useRef(null);
   const speaker = useSpeaker(voiceName);
-  const speakRef = useRef(speaker.speak);
-  speakRef.current = speaker.speak;
+  // Each reply keeps its whole spoken clip, so it can be played again.
+  const nextIdRef = useRef(0);
+  const clipUrlsRef = useRef([]);
+  useEffect(() => () => clipUrlsRef.current.forEach((url) => URL.revokeObjectURL(url)), []);
+  function speakReply(id, text) {
+    return speaker.speak(text).then((blob) => {
+      if (!blob) return;
+      const url = URL.createObjectURL(blob);
+      clipUrlsRef.current.push(url);
+      setMessages((list) => list.map((message) => (message.id === id ? { ...message, audioUrl: url } : message)));
+    }).catch((err) => setError(err?.message || 'Could not speak the reply'));
+  }
+  const speakRef = useRef(speakReply);
+  speakRef.current = speakReply;
   const [listening, setListening] = useState(false);
   const recognitionRef = useRef(null);
   const sendTextRef = useRef(null);
@@ -556,13 +606,15 @@ function VoiceChat({ voiceName, ready }) {
         if (event?.type === 'assistant.text.done') {
           const text = String(event.text || replyRef.current).trim();
           replyRef.current = '';
+          nextIdRef.current += 1;
+          const id = nextIdRef.current;
           setMessages((list) => {
             const last = list[list.length - 1];
             const rest = last?.role === 'assistant' && last.streaming ? list.slice(0, -1) : list;
-            return [...rest, { role: 'assistant', text }];
+            return [...rest, { role: 'assistant', text, id }];
           });
           setStatus('ready');
-          if (text) speakRef.current(text).catch((err) => setError(err?.message || 'Could not speak the reply'));
+          if (text) speakRef.current(id, text);
         }
         if (event?.type === 'error' || event?.type === 'session.auth.failed') {
           setStatus('error');
@@ -618,8 +670,11 @@ function VoiceChat({ voiceName, ready }) {
           </div>
         )}
         {messages.map((message, index) => (
-          <div key={index} className={cn('flex', message.role === 'user' ? 'justify-end' : 'justify-start')}>
+          <div key={index} className={cn('flex flex-col', message.role === 'user' ? 'items-end' : 'items-start')}>
             <p className={cn('max-w-[85%] whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-6 [overflow-wrap:anywhere] sm:max-w-[80%]', message.role === 'user' ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-800')}>{message.text}</p>
+            {message.role === 'assistant' && !message.streaming && message.text && (
+              <ReplayButton message={message} speaker={speaker} onSpeak={() => speakReply(message.id, message.text)} />
+            )}
           </div>
         ))}
         {status === 'thinking' && <p className="flex items-center gap-1.5 text-xs text-slate-500"><Loader2 size={12} className="animate-spin" /> Thinking…</p>}
