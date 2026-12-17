@@ -153,36 +153,23 @@ const BOOT_MINUTES = 15;
 const KEEP_ALIVE_MS = 5 * 60_000;
 const SWITCH_MINUTES = 2;
 
-// The same popup every other site shows while a GPU starts or switches. Its
-// clock is the coordinator's real start (waitStartedAt), kept across polls,
+// The same popup every other site shows while a GPU starts or switches. It
+// opens only when the coordinator says a GPU really is starting or switching
+// for this voice (STARTING / WARMING), never on a guess while the first check
+// is still in flight (owner 2026-12-17: no popup when nothing is happening).
+// Its clock is the coordinator's real start (waitStartedAt), kept across polls,
 // reopening and reloads, so it never restarts at 0s.
 function useVoiceWait(voiceName, gpu) {
   const previous = useRef(null);
-  // Owner 2026-11-24: show the popup at once, not only after the first answer
-  // (which can take several seconds on a cold voice). A voice that is already
-  // warm answers within a second, so it gets no flash of popup.
-  const [checkingSince, setCheckingSince] = useState(0);
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (gpu.status !== 'checking') { setSlow(false); return undefined; }
-    setCheckingSince(Date.now());
-    const id = window.setTimeout(() => setSlow(true), 1_000);
-    return () => window.clearTimeout(id);
-  }, [gpu.status, voiceName]);
   let wait = null;
   if (gpu.status === 'starting' && gpu.capacity) {
-    // The first real answer replaces the 1 s placeholder outright: its clock and
-    // key come from the server's start, so a reload or reopened tab carries on
-    // (and stays dismissed) instead of restarting at 0s.
-    const carried = previous.current?.state === 'CHECKING' ? null : previous.current;
+    const carried = previous.current?.voiceId === voiceName ? previous.current : null;
     wait = voiceCapacityWait(gpu.capacity, carried, voiceName);
-  }
-  else if (gpu.status === 'checking' && slow && voiceName) {
-    // Same voiceId as the answer that follows, so it carries on as one wait.
-    wait = previous.current?.voiceId === voiceName ? previous.current : {
-      voiceId: voiceName, state: 'CHECKING', estimateSeconds: 60, maxSeconds: 900,
-      startedAt: checkingSince || Date.now(), key: `${voiceName}:checking:${checkingSince}`,
-    };
+    // A real wait already open stays through a passing in-between answer
+    // (CHECKING while the server confirms the pick, a failed check) instead of
+    // closing and reopening.
+    const state = String(gpu.capacity.state || '').toUpperCase();
+    if (!wait && carried && (state === 'CHECKING' || state === 'ERROR')) wait = carried;
   }
   useEffect(() => { previous.current = wait; });
   return wait;
@@ -516,6 +503,13 @@ function VoiceChat({ voiceName, ready }) {
   // The chat service runs on the fixed GPU machine, which turns itself off when
   // idle: a failed connection starts it, then the chat reconnects until it is up.
   const [attempt, setAttempt] = useState(0);
+  // A connection that was ready and then closed (the live session ended, the
+  // service restarted or went idle) reconnects by itself; before, the input
+  // just locked while the voice badge still said Ready.
+  const [round, setRound] = useState(0);
+  const reconnectRef = useRef(null);
+  const awaitingReplyRef = useRef(false);
+  const [notice, setNotice] = useState('');
   const startedServiceRef = useRef(false);
   const [error, setError] = useState('');
   const socketRef = useRef(null);
@@ -588,6 +582,20 @@ function VoiceChat({ voiceName, ready }) {
       setError('');
       retryTimer = window.setTimeout(() => setAttempt((count) => count + 1), 15_000);
     }
+    function reconnect() {
+      if (closed) return;
+      closed = true;
+      startedServiceRef.current = false;
+      replyRef.current = '';
+      setMessages((list) => list.filter((message) => !message.streaming));
+      setError('');
+      if (awaitingReplyRef.current) setNotice('The chat connection dropped before the answer came, so it reconnected. Please ask again.');
+      awaitingReplyRef.current = false;
+      setStatus('connecting');
+      setAttempt(0);
+      setRound((value) => value + 1);
+    }
+    reconnectRef.current = reconnect;
     const socket = createLiveChatSocket({
       language: 'en',
       systemPrompt: CHAT_PROMPT,
@@ -606,6 +614,7 @@ function VoiceChat({ voiceName, ready }) {
         if (event?.type === 'assistant.text.done') {
           const text = String(event.text || replyRef.current).trim();
           replyRef.current = '';
+          awaitingReplyRef.current = false;
           nextIdRef.current += 1;
           const id = nextIdRef.current;
           setMessages((list) => {
@@ -625,17 +634,19 @@ function VoiceChat({ voiceName, ready }) {
         if (closed) return;
         // Not connected yet: the service is most likely off — start it and retry.
         if (!ready && attempt < 40) retryLater();
-        else { setStatus('error'); setError(err.message); }
+        else if (!ready) { setStatus('error'); setError(err.message); }
+        // Was ready: the close that follows reconnects.
       },
       onClose: () => {
         if (closed) return;
-        if (!ready && attempt < 40) retryLater();
+        if (ready) reconnect();
+        else if (attempt < 40) retryLater();
         else setStatus('error');
       },
     });
     socketRef.current = socket;
     return () => { closed = true; window.clearTimeout(retryTimer); socket.close(); };
-  }, [attempt]);
+  }, [attempt, round]);
 
   useEffect(() => { listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' }); }, [messages]);
 
@@ -648,11 +659,13 @@ function VoiceChat({ voiceName, ready }) {
     if (!text || status !== 'ready') return;
     noteTestActivity();
     speaker.stop();
+    setNotice('');
     replyRef.current = '';
     if (!socketRef.current?.send({ type: 'user.text', text })) {
-      setError('The chat connection dropped. Reload the page to reconnect.');
+      reconnectRef.current?.();
       return;
     }
+    awaitingReplyRef.current = true;
     setMessages((list) => [...list, { role: 'user', text }]);
     setDraft('');
     setStatus('thinking');
@@ -707,6 +720,7 @@ function VoiceChat({ voiceName, ready }) {
             ? <Button variant="danger" className="h-11 shrink-0 rounded-full px-3 sm:px-4" onClick={speaker.stop} aria-label="Stop"><Square size={14} /> <span className="hidden sm:inline">Stop</span></Button>
             : <Button type="submit" variant="dark" className="h-11 shrink-0 rounded-full px-3 sm:px-4" disabled={!draft.trim() || status !== 'ready' || !ready} aria-label="Send"><Send size={14} /> <span className="hidden sm:inline">Send</span></Button>}
         </form>
+        {notice && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">{notice}</p>}
         {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
       </div>
     </div>
