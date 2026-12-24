@@ -162,8 +162,15 @@ const SWITCH_MINUTES = 2;
 function useVoiceWait(voiceName, gpu) {
   const previous = useRef(null);
   let wait = null;
+  // A GPU boot is not tied to one voice: picking another voice mid-boot loads
+  // that voice on the same GPU, so the boot's wait (timer, dismissal) carries
+  // over. It closed for ~2 s on the switch and reopened (2026-12-24).
+  const prev = previous.current;
+  const carried = prev?.voiceId === voiceName ? prev
+    : prev?.state === 'STARTING' ? { ...prev, voiceId: voiceName } : null;
+  // The first answer for a newly picked voice is not back yet.
+  if (gpu.status === 'checking' && carried) wait = carried;
   if (gpu.status === 'starting' && gpu.capacity) {
-    const carried = previous.current?.voiceId === voiceName ? previous.current : null;
     wait = voiceCapacityWait(gpu.capacity, carried, voiceName);
     // A real wait already open stays through a passing in-between answer
     // (CHECKING while the server confirms the pick, a failed check) instead of
