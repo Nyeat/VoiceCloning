@@ -715,5 +715,20 @@ training + gateway (`idle-threshold-not-met`), dev Lambda has `GPU_GATEWAY_ACTIV
   2026-11-21; lost = regenerate pair, all sessions end); STUDIO_SESSION_PUBLIC_KEY in `.env.deployment*` and the gateway
   templates (synced by deploy-worker). Fixtures: `STUDIO_FIXTURE_PASSWORD=... node lambda/scripts/seed-studio-fixtures.mjs
   --env staging [--remove]`.
-- Workers need 25c1673+ (headless runs, per-voice pronunciation); staging ASG image LT v43 has it. Coordinator zip
+- Workers need 25c1673+ (headless runs, per-voice pronunciation); staging ASG image LT v43 and later has it. Coordinator zip
   uploads to Seoul occasionally drop: rerun with `--cli-read-timeout 300`.
+
+## Shared Pronunciation Dictionary (2026-12-24)
+- Source: `s3://<shared bucket>/{echolect-staging|echolect}/pronunciation-dictionary/english/*.json` (ap-southeast-1; `echolect` = dev).
+  The worker writes it to GPT-SoVITS `text/engdict-hot.rep` and deletes `engdict_cache.pickle`. The engine reads it only while starting.
+- When a GPU picks up new words: every engine launch (`InferenceServer.beforeLaunch`), and on a voice switch or `/inference/start`
+  (`startWithDictionary`: restarts a running engine only if entries changed). If S3 fails, the engine starts with the copy on disk.
+- Publish words: edit `gpu-inference-worker/pronunciation/medical-terms.tsv` (`word<TAB>ARPABET`), then from the repo root
+  `node scripts/sync-medical-pronunciations.mjs --prefix echolect-staging/ --prefix echolect/` (report only), then add `--apply`.
+  Entries saved on a site win. Backups: `pronunciation-dictionary/backups/`. No deploy needed.
+- Verify on a GPU: worker log `[pronunciation] hot dictionary sync: N ARPAbet line(s)` (staging 2,638 on 2026-12-24), and
+  `grep '^ATRIAL ' engdict-hot.rep`. A hot file dated Jul 22 means the sync never ran.
+- Worker rollout for staging: update code on the GPU's disk without restarting -> `scripts/promote-staging-ami.ps1` (makes the new
+  version default at once) -> update `scripts/deploy.config.json`. Fixed boxes: `scripts/deploy-worker.ps1 -Env dev|staging`;
+  check first that no training is running. The Python checker alone can be killed safely; the worker starts it again.
+- Rollback: set the launch template default back to v43. That image has the July dictionary and the old start code.

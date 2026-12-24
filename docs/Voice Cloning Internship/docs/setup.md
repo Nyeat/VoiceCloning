@@ -61,3 +61,10 @@ Historical only:
 - Gmail SMTP: EMAIL_HOST=smtp.gmail.com, EMAIL_PORT=465, EMAIL_USER/EMAIL_FROM in lambda/.env.deployment*.
 - EMAIL_PASS = Gmail app password (https://myaccount.google.com/apppasswords, needs 2-Step Verification), set only on
   the live Lambda: `.scriptsset-email-password.ps1 -Env staging` (hidden prompt, merges env). Test: overview button.
+
+## Scoring a cloned voice (2026-12-24)
+- Record: Studio > Quality check > Test any voice > Read aloud, same passages for every voice, at least 2 takes each (4 is better).
+- Score: faster-whisper `large-v3`, beam 5, no prompt, in the `gptsovits` conda env on the fixed staging box when no training runs
+  (model already cached; the first load takes minutes). Do not use `base.en` for medical words: it mishears many correct ones.
+- Compare WER only between scores from the same model and passages; weight each passage equally. Single clips of one voice varied by up to 14 points.
+- Treat UK/US spelling and same-sounding splits ("a pixaban") as correct. The scoring scripts were temporary and are not in the repo.

@@ -3446,3 +3446,18 @@
   Earlier 20%+ figures came from the small base.en checker, which mishears many correct words.
 - New staging voices, all in Quality check, none approved: x-liutengyufish-7ce984_5 (Chow raw matched), _6 (Maurice no script), _7 (Chow no script).
 - Tests: inference worker 278/278, checker Python 8/8 (on GPU), publisher 3/3. Not done: large-v3 scoring of the 6 tuned words; a listening test.
+
+### Detail for the entry above (added 21:15 SGT)
+- Unknown words: 1,084 of 4,385 vocabulary words scanned were not in the engine dictionary (many are PDF fragments, not words).
+- Start routes that skipped the sync: boot warm-up, coordinator voice switch, weight load (/inference/weights/pair, used by a fresh ASG GPU).
+- Clips: before = 40 (4 voices; passage p0 x4, p1-p3 x2). After, scored with large-v3 = 48. "3 voices" = Chow edit, Chow raw 45 min, Maurice edit;
+  Maurice raw had only p0 scored with large-v3 after the fix.
+- WER before -> after: Chow edit 14.5 -> 7.8, Chow raw 15.5 -> 8.8, Maurice edit 13.7 -> 4.3. Terms: 56 -> 86, 59 -> 87, 60 -> 90%.
+  "melina" (melaena) and "a pixaban" (apixaban) counted as correct: same sound.
+- 0 -> every take: anticoagulation, cellulitis, gastroscopy, nephrology, pyelonephritis, hyperkeratosis.
+- Still weak, exact spelling heard after the fix: oesophageal 0/11, ramipril 1/11, keratinocytes 4/14, arrhythmia 4/11 (was 4/8), lichenified 6/12,
+  omeprazole 6/11, emollient 7/12 (was 7/8), dyspnoea 7/11.
+- 6 tuned words, base.en only (8 clips, Maurice raw + Chow raw): ramipril, oesophageal, lichenified still wrong; emollient heard; keratinocytes not
+  re-recorded. Maurice raw p1-p3, base.en: WER 46.9 -> 31.8, terms 13 -> 40%.
+- Checker hang: worker waits 180 s for the lost reply, but the site gives up first (one request measured 50.8 s, then 500).
+- Test doc has the round-2 section (rev 18). The account in use since ~21:00 SGT cannot open it; edit it from the owner's account.
