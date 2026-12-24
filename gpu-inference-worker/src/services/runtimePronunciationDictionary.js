@@ -189,6 +189,7 @@ export async function loadRuntimePronunciationEntries({
   listStoredObjects = listObjects,
   readObject = getObject,
   force = false,
+  throwOnError = false,
 } = {}) {
   const now = Date.now();
   if (!force && now - cacheLoadedAt < CACHE_TTL_MS) return cachedEntries;
@@ -210,6 +211,7 @@ export async function loadRuntimePronunciationEntries({
     return cachedEntries;
   } catch (error) {
     console.warn(`[pronunciation] Could not load admin dictionary: ${error.message}`);
+    if (throwOnError) throw error;
     cacheLoadedAt = now;
     return cachedEntries;
   }
@@ -295,7 +297,9 @@ export async function syncHotDictionaryOverrides(options = {}) {
   if (typeof options.pronunciationVoice === 'string' && /^[A-Za-z0-9._-]*$/u.test(options.pronunciationVoice)) {
     activePronunciationVoice = options.pronunciationVoice;
   }
-  const globalEntries = await loadRuntimePronunciationEntries({ ...options, force: true });
+  // A failed read must not look like an empty dictionary: that would strip every
+  // entry already on this GPU. Throw instead, and leave the hot file untouched.
+  const globalEntries = await loadRuntimePronunciationEntries({ ...options, force: true, throwOnError: true });
   const voiceEntries = activePronunciationVoice
     ? await loadVoicePronunciationEntries(activePronunciationVoice, { force: true })
     : [];

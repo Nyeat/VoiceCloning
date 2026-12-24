@@ -7,6 +7,7 @@ import artifactRoutes from './routes/artifacts.js';
 import activityRoutes from './routes/activity.js';
 import coordinatorRoutes from './routes/coordinator.js';
 import { inferenceServer } from './services/inferenceServer.js';
+import { startWithDictionary } from './services/startWithDictionary.js';
 import { transcriptionVerifier } from './services/transcriptionVerifier.js';
 import { speakerSimilarity } from './services/speakerSimilarity.js';
 import { TRANSCRIPTION_VERIFY_ENABLED, SPEAKER_VERIFY_ENABLED } from './config.js';
@@ -84,7 +85,7 @@ const server = app.listen(WORKER_PORT, WORKER_HOST, () => {
   if (WARM_ON_BOOT) {
     warmOnBoot({
       readActivePayload: () => readActiveProfileWarmPayload({ getObject, log: console.log }),
-      startServer: () => inferenceServer.start(),
+      startServer: () => startWithDictionary(),
       warmReferences: (payload) => warmReferenceAudioPaths(payload),
       loadVoiceModel: (payload) => ensureRequestVoiceModel(payload),
       runSynth: handleLiveTtsRequest,

@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { activityState } from '../services/activityState.js';
 import { coordinatorState, registrationConflicts } from '../services/coordinatorState.js';
 import { inferenceServer } from '../services/inferenceServer.js';
+import { startWithDictionary } from '../services/startWithDictionary.js';
 import { modelResidencyKey, readVoiceModelSnapshot, ensureRequestVoiceModel } from '../services/requestVoiceModel.js';
 import { warmReferenceAudioPaths } from '../services/refAudioCache.js';
 import { synthesisScheduler } from '../services/synthesisScheduler.js';
@@ -87,7 +88,7 @@ router.post('/coordinator/assign', async (req, res) => {
   }
 
   try {
-    await inferenceServer.start();
+    await startWithDictionary();
     await ensureRequestVoiceModel(payload);
     const warmed = await warmReferenceAudioPaths(payload);
     await handleLiveTtsRequest({

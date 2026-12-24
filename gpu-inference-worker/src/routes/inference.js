@@ -2,6 +2,7 @@ import fs from 'fs';
 import crypto from 'crypto';
 import { Router } from 'express';
 import { inferenceServer } from '../services/inferenceServer.js';
+import { startWithDictionary } from '../services/startWithDictionary.js';
 import { activityState } from '../services/activityState.js';
 import {
   synthesizeLongText,
@@ -40,7 +41,6 @@ import {
 } from '../config.js';
 import {
   applySynthesisAliases,
-  syncHotDictionaryOverrides,
   loadVoicePronunciationEntries,
   applyVoiceSoundsLike,
   voiceNameFromRequest,
@@ -506,21 +506,10 @@ router.get('/inference/status', async (_req, res) => {
 router.post('/inference/start', async (req, res) => {
   try {
     const pronunciationVoice = typeof req.body?.pronunciationVoice === 'string' ? req.body.pronunciationVoice : undefined;
-    const sync = await syncHotDictionaryOverrides(pronunciationVoice === undefined ? {} : { pronunciationVoice });
-    // engdict-hot.rep is only read by api_v2.py when it rebuilds the compiled
-    // dictionary (engdict_cache.pickle). The sync rewrites the hot file AND drops a
-    // stale cache so the rebuild actually happens; either event means a running
-    // process still holds the previous pronunciations in memory. Stop it so start()
-    // below respawns it, regenerates the cache from the hot file, and reloads the
-    // updated dictionary. (cacheInvalidated covers an already-current hot file whose
-    // entries never made it into a pre-existing stale cache.)
-    if ((sync.changed || sync.cacheInvalidated) && inferenceServer.isRunning()) {
-      console.log('[pronunciation] restarting inference server so the rebuilt dictionary cache is loaded');
-      inferenceServer.stop();
-    }
-    const status = await inferenceServer.start();
+    // Syncs the shared dictionary first; restarts a running engine if it changed.
+    const status = await startWithDictionary({ pronunciationVoice });
     activityState.mark();
-    res.json({ ...status, restarted: Boolean(sync.changed || sync.cacheInvalidated) });
+    res.json(status);
   } catch (err) {
     res.status(500).json({
       ready: false,
