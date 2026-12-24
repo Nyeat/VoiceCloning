@@ -31,6 +31,7 @@ import { ConsentDialog, FaqList, FaqPage, readStudioConsent } from './ConsentAnd
 import { CONSENT_VERSION } from './faqContent.js';
 import { TrainingSettings, trainingSettingsPayload } from './TrainingSettings.jsx';
 import { UserPicker } from './UserPicker.jsx';
+import { mp4Duration } from './containerDuration.js';
 
 const AUDIO_ACCEPT = '.wav,.mp3,.m4a,.flac,.ogg,audio/wav,audio/mpeg,audio/mp4,audio/flac,audio/ogg';
 const AUDIO_EXT = /\.(wav|mp3|m4a|flac|ogg)$/iu;
@@ -41,7 +42,7 @@ const MIN_SUBMIT_MINUTES = 10;
 const PART_ONE_TAKE = { name: 'guided-reading', label: 'Part 1 · Guided reading', part: 1 };
 const PART_TWO_TAKE = { name: 'specialty-terms', label: 'Part 2 · Specialty terms', part: 2 };
 
-export function audioDuration(url) {
+function playerDuration(url) {
   return new Promise((resolve) => {
     const audio = new Audio();
     audio.preload = 'metadata';
@@ -49,6 +50,13 @@ export function audioDuration(url) {
     audio.onerror = () => resolve(0);
     audio.src = url;
   });
+}
+
+/** The browser's reading, else the file's own header (e.g. ALAC the browser cannot play). */
+export async function audioDuration(url, file = null) {
+  const seconds = await playerDuration(url);
+  if (seconds > 0 || !file) return seconds;
+  try { return await mp4Duration(file); } catch { return 0; }
 }
 
 function slug(text) {
@@ -199,7 +207,7 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
     setRejected(files.length > good.length ? `Skipped ${files.length - good.length} file(s): use WAV, MP3, M4A, FLAC or OGG.` : '');
     const added = await Promise.all(good.map(async (file) => {
       const url = URL.createObjectURL(file);
-      return { file, url, duration: await audioDuration(url), source: 'upload', label: file.name };
+      return { file, url, duration: await audioDuration(url, file), source: 'upload', label: file.name };
     }));
     setTakes((current) => [...current, ...added]);
   }, [setTakes]);
@@ -436,6 +444,9 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState('');
   const [submitted, setSubmitted] = useState(null);
+  // Bumped on each sent set: the files panel starts clean, so the next set is
+  // never sent under the last one's name or person (staff upload back to back).
+  const [setsSent, setSetsSent] = useState(0);
   const [tipsOpen, setTipsOpen] = useState(true);
   // Part 1 (standard script) / Part 2 (specialty terms). Switching is locked mid-recording.
   const [part, setPart] = useState(1);
@@ -518,6 +529,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
       onSubmitted?.(view);
       takes.forEach((take) => URL.revokeObjectURL(take.url));
       setTakes([]);
+      setSetsSent((count) => count + 1);
       setPart(1);
       setTermScript(null);
       setTermEntries([]);
@@ -664,7 +676,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
               )}
             </div>
           </div>
-          <FilesPanel takes={takes} setTakes={setTakes} onSubmit={submit} submitting={submitting} progress={progress} partsDone={partsDone} onContinue={shouldNudgePartTwo({ part, hasAudio: takes.length > 0, partTwoDone: partsDone[1], partTwoSkipped }) ? () => setPart(2) : null} superuser={me?.role === 'superuser'} forPerson={forPerson} error={error} />
+          <FilesPanel key={setsSent} takes={takes} setTakes={setTakes} onSubmit={submit} submitting={submitting} progress={progress} partsDone={partsDone} onContinue={shouldNudgePartTwo({ part, hasAudio: takes.length > 0, partTwoDone: partsDone[1], partTwoSkipped }) ? () => setPart(2) : null} superuser={me?.role === 'superuser'} forPerson={forPerson} error={error} />
         </div>
 
         {!embedded && <MySubmissions me={me} onWithdraw={withdraw} />}

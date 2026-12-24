@@ -195,7 +195,7 @@ function NewAudioForm({ job, reasons, onAction }) {
     const added = [];
     for (const file of Array.from(list || [])) {
       const url = URL.createObjectURL(file);
-      added.push({ file, duration: await audioDuration(url), source: 'upload' });
+      added.push({ file, duration: await audioDuration(url, file), source: 'upload' });
       URL.revokeObjectURL(url);
     }
     setItems((prev) => [...prev, ...added]);
