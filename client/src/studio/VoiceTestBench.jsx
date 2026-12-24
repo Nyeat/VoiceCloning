@@ -729,12 +729,28 @@ function VoiceChat({ voiceName, ready }) {
 
 // audience: 'superuser' (GPU popup, details) or 'lecturer' (tester hidden until
 // the voice is ready; slotWarm = the slot's warm-up state for the estimate).
+// The voice a super user last tested in this tab (sessionStorage: best effort).
+const TEST_VOICE_KEY = 'vcs-studio-test-voice';
+function readTestVoice() {
+  try { return window.sessionStorage.getItem(TEST_VOICE_KEY) || ''; } catch { return ''; }
+}
+function writeTestVoice(name) {
+  try { window.sessionStorage.setItem(TEST_VOICE_KEY, name); } catch { /* storage blocked: the URL still holds it */ }
+}
+
 export default function VoiceTestBench({
   voiceNames, canApply = true, voiceLabels = {}, header = null, audience = 'superuser', slotWarm = null,
 }) {
   const [params, setParams] = useSearchParams();
   const requested = params.get('voice') || '';
-  const voice = voiceNames.includes(requested) ? requested : voiceNames[0] || '';
+  // Super users: opening the tester (or coming back to it) never prepares a voice
+  // nobody chose. It fell back to the first in the list, so a GPU started for that
+  // voice and the popup said "Starting a GPU with this voice" (2026-12-24). The
+  // last pick in this tab comes back; otherwise nothing starts until one is chosen.
+  const remembered = readTestVoice();
+  const voice = voiceNames.includes(requested) ? requested
+    : audience !== 'superuser' || voiceNames.length === 1 ? voiceNames[0] || ''
+      : voiceNames.includes(remembered) ? remembered : '';
   const [tab, setTab] = useState('chat');
   const [pick, setPick] = useState(null);
   const shared = useSharedGpu(voice, audience === 'superuser');
@@ -758,6 +774,7 @@ export default function VoiceTestBench({
   }, [audience, voice]);
 
   function chooseVoice(name) {
+    writeTestVoice(name);
     const next = new URLSearchParams(params);
     next.set('voice', name);
     setParams(next, { replace: true });
@@ -771,16 +788,17 @@ export default function VoiceTestBench({
           Voice
           {voiceNames.length > 1 ? (
             <select value={voice} onChange={(event) => chooseVoice(event.target.value)} className="h-10 min-w-0 flex-1 truncate rounded-lg border border-slate-300 bg-white px-2 text-sm sm:h-9 sm:w-auto sm:min-w-[220px] sm:max-w-md sm:flex-none">
+              {!voice && <option value="" disabled>Choose a voice…</option>}
               {voiceNames.map((name) => <option key={name} value={name}>{voiceLabels[name] ? `${voiceLabels[name]} (${name})` : name}</option>)}
             </select>
           ) : (
             <span className="min-w-0 truncate font-semibold text-slate-900" title={voice}>{voiceLabels[voice] || voice}</span>
           )}
         </label>
-        <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold', ready ? 'bg-emerald-50 text-emerald-700' : gpu.status === 'error' || failed ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800')}>
+        {voice && <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold', ready ? 'bg-emerald-50 text-emerald-700' : gpu.status === 'error' || failed ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800')}>
           {ready ? <CheckCircle2 size={13} /> : gpu.status === 'error' || failed || shared.takenBy ? null : <Loader2 size={13} className="animate-spin" />}
           {shared.takenBy ? 'Switched by another super user' : ready ? 'Ready' : failed ? (audience === 'lecturer' ? 'Could not load your voice' : 'Voice not loaded') : gpu.status === 'error' ? 'This voice cannot be used' : audience === 'lecturer' ? 'Getting your voice ready' : (gpu.capacity?.state === 'STARTING' ? 'Starting a GPU with this voice' : 'Getting this voice ready')}
-        </span>
+        </span>}
         <div className="flex w-full gap-1 rounded-lg bg-slate-100 p-1 sm:ml-auto sm:w-auto" role="tablist" aria-label="How to test">
           {[['chat', 'Chat', MessageCircle], ['read', 'Read aloud', Volume2]].map(([value, label, Icon]) => (
             <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}
@@ -794,7 +812,9 @@ export default function VoiceTestBench({
       <GpuWaitDialog wait={shared.takenBy ? null : wait} />
       {gpu.status === 'error' && <p className="rounded-xl bg-rose-50 px-4 py-3 text-sm text-rose-700">{gpu.error}</p>}
       {gpu.status !== 'error' && gpu.error && audience === 'superuser' && <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">Still trying: {gpu.error}</p>}
-      {shared.takenBy ? (
+      {!voice ? (
+        <Card className="px-5 py-10 text-center text-sm text-slate-600">Choose a voice above to test it. Its GPU starts only once you pick one.</Card>
+      ) : shared.takenBy ? (
         <SharedGpuTakenCard
           takenBy={shared.takenBy}
           voiceLabel={voiceLabels[voice] || voice}
