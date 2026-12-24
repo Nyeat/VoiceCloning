@@ -144,7 +144,7 @@ metoprolol	M EH0 T OW1 P R AH0 L AO2 L
 atenolol	AH0 T EH1 N AH0 L AO2 L
 propranolol	P R OW0 P R AE1 N AH0 L AO2 L
 carvedilol	K AA0 R V EH1 D IH0 L AO2 L
-ramipril	R AE1 M IH0 P R IH0 L
+ramipril	R AE1 M IH0 P R IH2 L
 enalapril	EH0 N AE1 L AH0 P R IH0 L
 lisinopril	L AY0 S IH1 N AH0 P R IH0 L
 perindopril	P ER0 IH1 N D AH0 P R IH0 L
@@ -351,8 +351,8 @@ psoriasiform	S AO2 R IY0 AE1 S IH0 F AO2 R M
 atopic	EY0 T AA1 P IH0 K
 atopy	AE1 T AH0 P IY0
 eczematous	EH0 K Z EH1 M AH0 T AH0 S
-keratinocyte	K EH0 R AE1 T IH0 N AH0 S AY2 T
-keratinocytes	K EH0 R AE1 T IH0 N AH0 S AY2 T S
+keratinocyte	K EH2 R AH0 T IH1 N OW0 S AY2 T
+keratinocytes	K EH2 R AH0 T IH1 N OW0 S AY2 T S
 hyperkeratosis	HH AY2 P ER0 K EH2 R AH0 T OW1 S IH0 S
 parakeratosis	P EH2 R AH0 K EH2 R AH0 T OW1 S IH0 S
 acanthosis	AE2 K AH0 N TH OW1 S IH0 S
@@ -407,10 +407,10 @@ pemphigoid	P EH1 M F IH0 G OY2 D
 ichthyosis	IH2 K TH IY0 OW1 S IH0 S
 vulgaris	V AH0 L G EH1 R IH0 S
 lichenification	L AY0 K EH2 N IH0 F IH0 K EY1 SH AH0 N
-lichenified	L AY0 K EH1 N IH0 F AY2 D
+lichenified	L AY2 K EH1 N IH0 F AY2 D
 excoriation	EH0 K S K AO2 R IY0 EY1 SH AH0 N
 excoriations	EH0 K S K AO2 R IY0 EY1 SH AH0 N Z
-emollient	IH0 M AA1 L IY0 AH0 N T
+emollient	IH0 M AA1 L Y AH0 N T
 emollients	IH0 M AA1 L IY0 AH0 N T S
 moisturiser	M OY1 S CH ER0 AY2 Z ER0
 moisturisers	M OY1 S CH ER0 AY2 Z ER0 Z
@@ -485,7 +485,7 @@ colonic	K AH0 L AA1 N IH0 K
 polypectomy	P AA2 L IH0 P EH1 K T AH0 M IY0
 sclerotherapy	S K L EH2 R OW0 TH EH1 R AH0 P IY0
 oesophagus	IH0 S AA1 F AH0 G AH0 S
-oesophageal	IH0 S AA2 F AH0 JH IY1 AH0 L
+oesophageal	IY2 S AA1 F AH0 JH IY2 AH0 L
 oesophagitis	IH0 S AA2 F AH0 JH AY1 T IH0 S
 varices	V EH1 R IH0 S IY2 Z
 variceal	V EH2 R IH0 S IY1 AH0 L
