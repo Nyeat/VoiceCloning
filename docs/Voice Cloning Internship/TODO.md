@@ -1,7 +1,9 @@
 # Active TODO
 
 - [ ] Edit-vs-raw follow-ups (doc QWACA15i5uGRaZTZYMBqTX): no-script run of Maurice [Edit]; Chow full edited set from Natasa
-  (Standard script + non-empty [Edit] 03); why Chow voices read 30% fast; add 6 always-missed terms to pronunciations.
+  (Standard script + non-empty [Edit] 03); listen for likeness; add atrial, echocardiography, psoriasis,
+  fibrillation to pronunciations and re-score; try a slower pace (voices read at script pace).
+- [ ] Live-check 473318c form reset (needs a real submit) and f90cfa3 (switch voice while a GPU is starting: popup stays open).
 - [ ] Live-test baac8f9 + f46d53e (deployed dev + staging 2026-12-09/10) on staging: submit + train a set -> lecturer gets no email;
   reject -> none; approve -> exactly one (staff guide + test plan updated 2026-12-09).
 - [ ] Live-check 12-02 on staging: Part 1 + Part 2 ("My own script") -> read -> submit -> known-text.json has both files; reader full-screen

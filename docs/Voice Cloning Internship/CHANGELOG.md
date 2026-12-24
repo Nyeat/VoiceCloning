@@ -3419,3 +3419,12 @@
   583a62c: quick warm switch (12-27 s measured) shows badge "Switching the GPU to this voice", no popup flash; switch
   estimate 60 -> 30 s (lib/voiceCapacity.js: other sites get it on next deploy). Checked live. Cold start 15 min = honest (~16 min).
 - Files: client/src/studio/VoiceTestBench.jsx, client/src/lib/voiceCapacity.js(+test). Tests: client 624/624; studio build OK.
+
+## 2026-12-24 (correction) — Edit-vs-raw rescored; replaces the figures in the entry above
+- Scorer faults: "500mg"/"45%" counted as errors, and 30 s Whisper chunks cut the keratinocytes sentence. Rescored all 16 clips.
+- WER edit vs raw: Chow 18.5 vs 21.7, Maurice 22.2 vs 22.0. Still no clear winner (one voice's takes differ 6-9 points).
+- WRONG before: "Chow voices ~30% faster than real Chow" (one slow file). Voices read 163-171 wpm; both lecturers read the
+  Standard script at 161, medical topics at 106-141. Only Maurice's voices pause ~half as much as he does.
+- Control on real recordings: Whisper hears atrial 7/7, echocardiography 4/4, psoriasis 7/7, fibrillation 5/5, so those are real
+  voice errors. atopic 0/16 = Whisper's fault. apixaban, amoxicillin, keratinocytes etc. have no control: check by ear.
+- Docs: test doc rewritten; staff guide + test plan now say choose a voice first, and quick switch = badge only. No code change.
