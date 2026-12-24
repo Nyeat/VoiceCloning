@@ -1,5 +1,7 @@
 # Bugs
 
+- Fixed in code 2026-12-24 (473318c, NOT deployed): Studio upload showed 0:00 for iPhone ALAC files (.wav/.m4a) on
+  Windows Chrome/Edge, blocking submit; and the files panel kept the last voice name/person after a sent set.
 - Fixed 2026-12-16 (274bc10 DEPLOYED dev + staging): Studio submit with several pasted scripts failed silently (WAF 8 KB body
   403; error only at page top). Scripts now go to S3 by presigned PUT; error shown beside Submit.
 - Fixed in code 2026-11-25 (915ea21, NOT deployed): retraining a name reused its old sliced clips ("sliced audio already

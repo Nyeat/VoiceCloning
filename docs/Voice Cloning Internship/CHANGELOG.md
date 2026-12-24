@@ -3374,3 +3374,36 @@
   61 pass; studio build OK. Untested: real browser submit, IndexedDB restore.
 - DEPLOYED 274bc10 dev + staging (assume-role -> deploy-lambda + deploy-client -Mode studio, all exit 0); live App
   chunks on both contain knownTextUploaded.
+
+## 2026-12-17 — Studio tester: play replies / readings again
+- Chat replies were only heard live, sentence by sentence; no way to hear one again. Each spoken reply now keeps its
+  whole clip (sentences joined into one WAV) with "Play again" under it; a reply cut short shows "Play" (speaks + keeps it).
+  Read aloud gets "Play again" next to Download audio. Same tester for staff QC and lecturers.
+- Files: client/src/studio/VoiceTestBench.jsx (useSpeaker.speak returns the joined blob; replay/replaying; ReplayButton).
+- Tests: client studio 61 pass; studio build OK. Untested: real playback in a browser.
+- DEPLOYED 4be83ef studio client dev + staging (assume-role -> deploy-client -Mode studio, both exit 0).
+
+## 2026-12-17 — Studio tester: "Ready" but chat locked; GPU popup only for real waits
+- Cause: the Ready badge tracks the voice GPU (coordinator), but chat runs on its own WebSocket to the chat service.
+  When that socket closed after session.ready (session end / service restart / idle), onClose set status 'error' with
+  no message: input + mic + Send locked, badge still Ready. Now it reconnects by itself ("Connecting…"); a question
+  lost mid-answer shows an amber "please ask again" note. A failed send also reconnects (was "reload the page").
+- GPU popup: removed the 1 s guessed CHECKING popup (opened for warm voices whose check was just slow, then closed on
+  the server's CHECKING and reopened). Popup now opens only on coordinator STARTING/WARMING and stays open through
+  in-between CHECKING/ERROR answers. Replaces owner 2026-11-24 "show popup at once" (user 12-17: no popup when nothing happens).
+- Files: client/src/studio/VoiceTestBench.jsx. Tests: client studio+lib 430 pass; studio build OK.
+  Untested: a real dropped chat socket and a real cold switch in a browser.
+- DEPLOYED 66154f3 studio client dev + staging (both exit 0).
+
+## 2026-12-24 — Edit-vs-raw training test (staff flow, browser) + 2 Studio upload fixes
+- Trained as super user via Upload for anyone (scripts attached per file, denoise off, default epochs):
+  Chow Weien [Edit] (liutengyufish+chow-edit), Maurice [Edit] (+maurice-edit), Maurice [No Edit] (+maurice-noedit).
+  Baseline Chow Weien [No Edit] = prariniporn (Natasa, 12-16, with scripts). Source: Natasa's SharePoint "Internal AI voice".
+- Data: raw files are ALAC M4A renamed .wav (mono); edited are real stereo WAV. Chow Edit folder lacks the Standard script
+  and "[Edit] 03 .wav" is 0 bytes -> Chow Edit = 16.7 min vs raw 45 min (unfair). Maurice raw uploaded as lossless FLAC copy.
+- Fix 1: Chrome/Edge (Windows) cannot decode ALAC -> upload showed 0:00, 10-min minimum blocked submit. audioDuration falls
+  back to the MP4 mvhd header (new containerDuration.js). Fix 2: files panel kept last voice name + person after a sent set
+  (back-to-back staff uploads could go to the previous lecturer); panel remounts per set.
+- Files: client/src/studio/{containerDuration.js,containerDuration.test.js,RecordApp.jsx,StudioApp.jsx}. Commit 473318c.
+- Tests: client 624/624; studio build OK; mvhd reader matches ffprobe on the real Maurice/Chow raw files.
+  NOT DEPLOYED (AWS token expired). Untested in a browser until deployed.

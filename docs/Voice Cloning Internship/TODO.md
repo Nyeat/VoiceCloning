@@ -1,5 +1,8 @@
 # Active TODO
 
+- [ ] Deploy 473318c studio client dev + staging; re-add an ALAC .wav on Windows Edge -> real length, submit enabled.
+- [ ] Edit-vs-raw test (12-24): QC + compare Chow [Edit] vs prariniporn, Maurice [Edit] vs [No Edit]; ask Natasa for Chow
+  edited Standard script + non-empty [Edit] 03 (Chow comparison unfair until then). Then a no-script run if wanted.
 - [ ] Live-test baac8f9 + f46d53e (deployed dev + staging 2026-12-09/10) on staging: submit + train a set -> lecturer gets no email;
   reject -> none; approve -> exactly one (staff guide + test plan updated 2026-12-09).
 - [ ] Live-check 12-02 on staging: Part 1 + Part 2 ("My own script") -> read -> submit -> known-text.json has both files; reader full-screen
