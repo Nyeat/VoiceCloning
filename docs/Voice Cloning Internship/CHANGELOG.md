@@ -3428,3 +3428,21 @@
 - Control on real recordings: Whisper hears atrial 7/7, echocardiography 4/4, psoriasis 7/7, fibrillation 5/5, so those are real
   voice errors. atopic 0/16 = Whisper's fault. apixaban, amoxicillin, keratinocytes etc. have no control: check by ear.
 - Docs: test doc rewritten; staff guide + test plan now say choose a voice first, and quick switch = badge only. No code change.
+
+## 2026-12-24 (evening) — Medical pronunciation fixed on dev + staging; script and fair raw/edited tests
+- Causes: hundreds of medical words unknown to the engine (it guessed), and only /inference/start synced the shared S3 dictionary,
+  so GPUs booted, switched voice or loaded weights with a July copy baked in the image.
+- 7e8e72e, 13c5230: sync runs inside the engine start (InferenceServer.beforeLaunch); a running engine restarts only when entries changed.
+  852 words in gpu-inference-worker/pronunciation/medical-terms.tsv, published by scripts/sync-medical-pronunciations.mjs
+  (site-saved entries win; backups in S3 pronunciation-dictionary/backups/). b5569ae tuned 6 words (ramipril, keratinocyte(s),
+  lichenified, emollient, oesophageal), published 20:23 SGT.
+- c13224d: phoneme checker printed -Infinity (invalid JSON), its reply was dropped and the sentence hung 180 s -> 500. Now strict JSON.
+- DEPLOYED: dev box and fixed staging box b5569ae/c13224d, ASG image LT v45 ami-013debd5d0fc543e4 (v44 has only the dictionary fix;
+  rollback v43 ami-0130f727166b5e0d8). v45 itself not yet booted; its code ran on the live ASG GPU.
+- INCIDENT 19:33-19:47 SGT: restarting gpu-inference-worker on the in-service ASG GPU failed the ELB check; the ASG replaced it and
+  staging voices were down ~14 min.
+- Scores (Whisper large-v3, 4 passages, 68 terms, equal weight per passage). Fix: WER 14.6 -> 7.0, terms 58% -> 88% (3 voices).
+  Script vs none: Maurice 4.3 vs 9.3, Chow 7.8 vs 6.1 = unsettled. Chow same 5 files: edited 7.8, raw 8.0; raw 45 min 8.8 = no difference.
+  Earlier 20%+ figures came from the small base.en checker, which mishears many correct words.
+- New staging voices, all in Quality check, none approved: x-liutengyufish-7ce984_5 (Chow raw matched), _6 (Maurice no script), _7 (Chow no script).
+- Tests: inference worker 278/278, checker Python 8/8 (on GPU), publisher 3/3. Not done: large-v3 scoring of the 6 tuned words; a listening test.

@@ -1,8 +1,9 @@
 # Active TODO
 
-- [ ] Edit-vs-raw follow-ups (doc QWACA15i5uGRaZTZYMBqTX): no-script run of Maurice [Edit]; Chow full edited set from Natasa
-  (Standard script + non-empty [Edit] 03); listen for likeness; add atrial, echocardiography, psoriasis,
-  fibrillation to pronunciations and re-score; try a slower pace (voices read at script pace).
+- [ ] Voice test follow-ups (doc QWACA15i5uGRaZTZYMBqTX): listen for likeness; re-score ramipril, keratinocytes, oesophageal,
+  lichenified, emollient, apixaban with Whisper large-v3; full edited Chow set from Natasa (Standard script + non-empty [Edit] 03);
+  try a slower pace; approve or withdraw the test voices _2 to _7 in Quality check.
+- [ ] Boot one GPU from LT v45 and check its log shows "hot dictionary sync". Dev and staging dictionaries differ (939 entries only on dev): decide whether to merge.
 - [ ] Live-check 473318c form reset (needs a real submit) and f90cfa3 (switch voice while a GPU is starting: popup stays open).
 - [ ] Live-test baac8f9 + f46d53e (deployed dev + staging 2026-12-09/10) on staging: submit + train a set -> lecturer gets no email;
   reject -> none; approve -> exactly one (staff guide + test plan updated 2026-12-09).

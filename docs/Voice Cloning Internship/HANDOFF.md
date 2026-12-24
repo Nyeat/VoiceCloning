@@ -1,9 +1,10 @@
 # Voice Cloning Project Handoff
 
-Last updated: 2026-11-30
+Last updated: 2026-12-24
 
 ## Current State
-- 12-24 Edit-vs-raw training test queued (Chow [Edit], Maurice [Edit]/[No Edit]); fixes 473318c (ALAC length, form reset) DEPLOYED dev + staging; scored: no clear edit-vs-raw winner (rescored, see correction); popup fixes c9d8fab/f90cfa3/583a62c deployed (CHANGELOG 12-24).
+- 12-24 evening DEPLOYED dev + staging: medical pronunciation fix (852 shared words, dictionary loaded on every engine start), checker hang fix, LT v45. WER 14.6 -> 7.0, terms 58 -> 88%; scripts/editing no clear effect (CHANGELOG 12-24 evening). Next: listen; re-score 6 tuned words.
+- 12-24 Studio fixes 473318c, c9d8fab, f90cfa3, 583a62c DEPLOYED (CHANGELOG 12-24).
 - 12-17 DEPLOYED studio client 4be83ef (Play again) + 66154f3 (chat auto-reconnect; GPU popup only on real STARTING/WARMING) (CHANGELOG 12-17).
 - 12-16 DEPLOYED dev+staging 274bc10: Studio scripts via S3 (WAF 8 KB) + unsent audio in IndexedDB; next: live test (CHANGELOG 12-16).
 - 11-17..11-21 (CHANGELOG): training login redesign, GPU wait popups, coordinator overflow/dwell/boot retry, scale-in 30 min
@@ -69,7 +70,7 @@ CONTRADICTION: lecture badge `cs-nathanael-ng` vs `client/env/staging/gi.env` `d
   gateway 180/180; default/Live Fast/GI builds pass. `lambda/model-coordinator` needs
   its own `npm install`, or the Lambda suite fails on a missing `@aws-sdk/client-lambda`.
 - No worker/AMI change needed: the worker's `SYNTHESIS_MAX_QUEUE_DEPTH` is 100, so the coordinator
-  ceiling binds. Image `ami-0642b66fa3ae46b4f`, launch-template v41 (rollback v40 `ami-07236b80dcdb93bcb`).
+  ceiling binds. Current image: LT v45 (docs/deployment.md).
 - Staging manual capacity and shutdown controls: see current state above and docs/deployment.md.
 
 ## Queue and Scaling Contract

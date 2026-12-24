@@ -1,5 +1,8 @@
 # Bugs
 
+- Fixed 2026-12-24 (13c5230 DEPLOYED dev + staging): words saved in the shared dictionary did not reach GPUs that booted, switched
+  voice or loaded weights; medical words were guessed.
+- Fixed 2026-12-24 (c13224d DEPLOYED dev + staging): Read aloud sometimes hung ~50 s then failed; the checker's -Infinity reply was dropped.
 - Fixed in code 2026-12-24 (473318c, DEPLOYED dev + staging): Studio upload showed 0:00 for iPhone ALAC files (.wav/.m4a) on
   Windows Chrome/Edge, blocking submit; and the files panel kept the last voice name/person after a sent set.
 - Fixed 2026-12-16 (274bc10 DEPLOYED dev + staging): Studio submit with several pasted scripts failed silently (WAF 8 KB body

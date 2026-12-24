@@ -87,6 +87,8 @@
   proven uncertainty or objective concept difficulty.
 
 ## Pronunciation Dictionary
+- (2026-12-24) The engine syncs the shared dictionary inside its own start, never in individual callers. The medical word list is kept in
+  git (medical-terms.tsv) and published to both S3 prefixes; entries saved on a site win over it.
 
 - Admin pronunciation entries require ARPAbet. Legacy `readable` fields remain ignored, but an optional validated `synthesisAlias` may rewrite one exact saved word into a reviewed multi-part English spelling. ASR must verify the rewritten tokens, and strict phoneme mode must score the full alias span against the entry's ARPAbet so aliases cannot bypass verification.
 - Category is organizational metadata, not part of pronunciation identity. A normalized English word has one global entry; saving moves/replaces it across categories and runtime defensively selects the newest legacy record.

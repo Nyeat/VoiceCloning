@@ -102,6 +102,7 @@
   - Shared English normalization before synthesis.
 - `src/services/runtimePronunciationDictionary.js`
   - Loads S3 admin pronunciation entries, applies readable overrides, and syncs ARPAbet entries into GPT-SoVITS `engdict-hot.rep`.
+- `pronunciation/medical-terms.tsv` + root `scripts/sync-medical-pronunciations.mjs` — medical words for both sites; `src/services/startWithDictionary.js` reloads them.
 - `pronunciation/engdict-hot.additions.rep`
   - Version-controlled English hot-dictionary additions copied into GPT-SoVITS during deployment/startup.
 - `scripts/sync_datamuse_pronunciations.js`
