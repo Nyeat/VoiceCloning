@@ -1,9 +1,12 @@
+import contextlib
+import io
+import json
 import unittest
 
 import torch
 
 from calibrate_phoneme_thresholds import fit_thresholds
-from transcription_server import classify_phoneme_scores, ctc_viterbi_alignment
+from transcription_server import classify_phoneme_scores, ctc_viterbi_alignment, reply
 
 
 def score(family, ctc=-3.0, similarity=0.7):
@@ -64,6 +67,15 @@ class MonotonicCtcAlignmentTests(unittest.TestCase):
         self.assertEqual(alignment["coverage"], 1.0)
         self.assertGreater(alignment["minPhoneConfidence"], 0.99)
         self.assertLess(alignment["phones"][0]["endFrame"], alignment["phones"][1]["startFrame"])
+
+    def test_impossible_alignment_is_still_sent_as_valid_json(self):
+        alignment = ctc_viterbi_alignment(self.log_probs([0, 1]), [1, 2, 1, 2], 0)
+        self.assertEqual(alignment["score"], float("-inf"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            reply({"id": "x", "crops": [{"ctcScore": alignment["score"]}]})
+        self.assertNotIn("Infinity", out.getvalue())
+        self.assertEqual(json.loads(out.getvalue()), {"id": "x", "crops": [{"ctcScore": None}]})
 
     def test_reversed_acoustics_score_worse_for_expected_order(self):
         ordered = ctc_viterbi_alignment(self.log_probs([0, 1, 0, 2, 0]), [1, 2], 0)

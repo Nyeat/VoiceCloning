@@ -111,6 +111,24 @@ def edit_similarity(expected, observed):
     return max(0.0, 1.0 - previous[-1] / max(len(a), len(b), 1))
 
 
+def reply(message):
+    """Send one reply line as strict JSON.
+
+    An impossible alignment scores -inf, which json.dumps writes as -Infinity. The
+    worker cannot parse that, so the reply was lost and its sentence hung for minutes.
+    """
+    def finite(value):
+        if isinstance(value, float) and not math.isfinite(value):
+            return None
+        if isinstance(value, dict):
+            return {key: finite(item) for key, item in value.items()}
+        if isinstance(value, (list, tuple)):
+            return [finite(item) for item in value]
+        return value
+
+    print(json.dumps(finite(message), allow_nan=False), flush=True)
+
+
 def ctc_viterbi_alignment(log_probs, target_ids, blank_id):
     """Align a fixed phone sequence monotonically and expose per-phone evidence."""
     import torch
@@ -420,11 +438,11 @@ def main():
     try:
         model = build_model()
     except Exception as exc:  # noqa: BLE001
-        print(json.dumps({"ready": False, "error": str(exc)}), flush=True)
+        reply({"ready": False, "error": str(exc)})
         return 1
 
     language = os.environ.get("TRANSCRIPTION_LANGUAGE", "en") or None
-    print(json.dumps({"ready": True}), flush=True)
+    reply({"ready": True})
 
     # Optional heavier model for requests tagged tier="accurate" (Live Full / Queue).
     # Lazy-loaded on first use so startup and the fast paths pay nothing for it; if it
@@ -454,13 +472,13 @@ def main():
         try:
             request = json.loads(line)
         except json.JSONDecodeError as exc:
-            print(json.dumps({"id": None, "error": f"bad request: {exc}"}), flush=True)
+            reply({"id": None, "error": f"bad request: {exc}"})
             continue
 
         request_id = request.get("id")
         path = request.get("path")
         if not path:
-            print(json.dumps({"id": request_id, "error": "missing path"}), flush=True)
+            reply({"id": request_id, "error": "missing path"})
             continue
 
         try:
@@ -474,7 +492,7 @@ def main():
                     phoneme_state,
                     terminal=request.get("terminal") is True,
                 )
-                print(json.dumps({"id": request_id, **result}), flush=True)
+                reply({"id": request_id, **result})
                 continue
             if operation != "transcribe":
                 raise ValueError(f"unsupported operation: {operation}")
@@ -504,9 +522,9 @@ def main():
                         "p": round(float(word.probability), 4),
                     })
             text = " ".join(text_parts).strip()
-            print(json.dumps({"id": request_id, "text": text, "words": words}), flush=True)
+            reply({"id": request_id, "text": text, "words": words})
         except Exception as exc:  # noqa: BLE001
-            print(json.dumps({"id": request_id, "error": str(exc)}), flush=True)
+            reply({"id": request_id, "error": str(exc)})
 
     return 0
 
