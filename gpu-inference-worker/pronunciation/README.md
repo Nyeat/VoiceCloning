@@ -45,3 +45,15 @@ When you find a new mispronounced word, add one `WORD  ARPAbet` line here (upper
 word; vowels carry a stress digit `0/1/2`), commit it, then re-apply with the steps
 above. Verify by ear — generate a sentence containing the word. Plurals and variants
 each need their own line (`ENZYME` vs `ENZYMES`).
+
+## Medical words for every site (`medical-terms.tsv`)
+
+Shared medical vocabulary, one `word<TAB>PHONEMES` per line. Publish it to the shared
+dictionaries of both environments (report first, then `--apply`):
+
+```bash
+node scripts/sync-medical-pronunciations.mjs --prefix echolect-staging/ --prefix echolect/ --apply
+```
+
+GPUs load the shared dictionary each time their engine starts or they change voice. Entries
+saved by a person on the site win over this list.

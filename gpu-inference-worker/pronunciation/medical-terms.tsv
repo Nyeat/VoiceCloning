@@ -756,6 +756,9 @@ histones	HH IH1 S T OW0 N Z
 codon	K OW1 D AA0 N
 anticodon	AE2 N T IY0 K OW1 D AA0 N
 cations	K AE1 T AY2 AH0 N Z
+cation	K AE1 T AY2 AH0 N
+anion	AE1 N AY2 AH0 N
+anions	AE1 N AY2 AH0 N Z
 kinases	K AY1 N EY0 Z IH0 Z
 mutagenesis	M Y UW2 T AH0 JH EH1 N AH0 S IH0 S
 carcinogenesis	K AA2 R S IH0 N OW0 JH EH1 N AH0 S IH0 S
