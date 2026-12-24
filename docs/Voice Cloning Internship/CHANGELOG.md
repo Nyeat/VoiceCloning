@@ -3406,4 +3406,5 @@
   (back-to-back staff uploads could go to the previous lecturer); panel remounts per set.
 - Files: client/src/studio/{containerDuration.js,containerDuration.test.js,RecordApp.jsx,StudioApp.jsx}. Commit 473318c.
 - Tests: client 624/624; studio build OK; mvhd reader matches ffprobe on the real Maurice/Chow raw files.
-  NOT DEPLOYED (AWS token expired). Untested in a browser until deployed.
+  DEPLOYED 473318c studio client dev + staging (exit 0). Live check on staging (Edge): ALAC raw files now read 4:00 + 12:28
+  (were 0:00). Form-reset fix not exercised live (needs a real submit).
