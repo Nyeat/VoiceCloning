@@ -108,3 +108,20 @@ test('a managed server that misses a busy readiness probe is reused instead of r
   assert.equal(server.isRunning(), true);
   assert.equal(status.managed, true);
 });
+
+test('the dictionary is synced before every launch, and a failed sync still launches', async () => {
+  for (const fails of [false, true]) {
+    const order = [];
+    const child = makeChild(5000);
+    const server = new InferenceServer({
+      beforeLaunch: async () => { order.push('sync'); if (fails) throw new Error('S3 down'); },
+      spawnProcess: () => { order.push('spawn'); return child; },
+    });
+    server.probeReady = async () => false;
+    const starting = server.start();
+    while (!order.includes('spawn')) await waitForSpawn();
+    child.stdout.emit('data', Buffer.from('Application startup complete'));
+    assert.equal((await starting).ready, true);
+    assert.deepEqual(order, ['sync', 'spawn']);
+  }
+});

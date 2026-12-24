@@ -8,6 +8,7 @@ import {
   INFERENCE_PORT,
   buildPythonEnv,
 } from '../config.js';
+import { syncHotDictionaryOverrides } from './runtimePronunciationDictionary.js';
 
 const BASE_URL = `http://${INFERENCE_HOST}:${INFERENCE_PORT}`;
 const toolsDir = path.join(GPT_SOVITS_ROOT, 'tools');
@@ -81,13 +82,14 @@ async function parseJsonOrText(response) {
 }
 
 export class InferenceServer {
-  constructor({ spawnProcess = spawn, startupTimeoutMs = 600_000 } = {}) {
+  constructor({ spawnProcess = spawn, startupTimeoutMs = 600_000, beforeLaunch = null } = {}) {
     this.process = null;
     this.ready = false;
     this.startPromise = null;
     this.currentGPTWeights = '';
     this.currentSoVITSWeights = '';
     this.spawnProcess = spawnProcess;
+    this.beforeLaunch = beforeLaunch;
     this.startupTimeoutMs = startupTimeoutMs;
   }
 
@@ -151,7 +153,7 @@ export class InferenceServer {
       return this.getStatusSnapshot();
     }
 
-    this.startPromise = new Promise((resolve, reject) => {
+    const launch = () => new Promise((resolve, reject) => {
       let settled = false;
       const finishResolve = () => {
         if (settled) return;
@@ -218,7 +220,16 @@ export class InferenceServer {
           `Inference server exited before startup completed (code=${code}, signal=${signal})`,
         ));
       });
-    }).finally(() => {
+    });
+    // The engine reads its dictionary only while starting, and many callers start
+    // it (boot, voice switch, a weight load), so the sync belongs here. A failed
+    // sync never blocks speech: the engine then uses the entries it already has.
+    this.startPromise = (this.beforeLaunch
+      ? Promise.resolve().then(() => this.beforeLaunch())
+        .catch((error) => console.warn(`[pronunciation] dictionary sync failed, starting with the current one: ${error.message}`))
+        .then(launch)
+      : launch()
+    ).finally(() => {
       this.startPromise = null;
     });
 
@@ -326,4 +337,4 @@ export class InferenceServer {
   }
 }
 
-export const inferenceServer = new InferenceServer();
+export const inferenceServer = new InferenceServer({ beforeLaunch: () => syncHotDictionaryOverrides() });

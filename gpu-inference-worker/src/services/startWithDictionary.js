@@ -1,10 +1,10 @@
 import { inferenceServer } from './inferenceServer.js';
 import { syncHotDictionaryOverrides } from './runtimePronunciationDictionary.js';
 
-// The one way to bring the speech engine up. The engine reads its pronunciation
-// dictionary only while starting, so every start (boot, voice switch, Start button)
-// must sync the shared dictionary first; otherwise a GPU keeps speaking with the
-// copy baked into its image. A running engine restarts only when entries changed.
+// Bring the engine up on the CURRENT shared dictionary, even if it is already
+// running (voice switch, Start button). The engine reads its dictionary only while
+// starting, so a running one restarts, but only when entries changed. A fresh launch
+// syncs by itself (inferenceServer.beforeLaunch).
 export async function startWithDictionary({ pronunciationVoice } = {}, {
   server = inferenceServer,
   sync = syncHotDictionaryOverrides,
