@@ -177,6 +177,10 @@ function useVoiceWait(voiceName, gpu) {
     // closing and reopening.
     const state = String(gpu.capacity.state || '').toUpperCase();
     if (!wait && carried && (state === 'CHECKING' || state === 'ERROR')) wait = carried;
+    // A switch on a warm GPU takes seconds (12-27 s measured): the popup only
+    // flashed open for ~5 s with a wrong countdown. The badge says it instead;
+    // a switch that ends a boot keeps the boot's popup.
+    if (state === 'WARMING' && !carried) wait = null;
   }
   useEffect(() => { previous.current = wait; });
   return wait;
@@ -804,7 +808,7 @@ export default function VoiceTestBench({
         </label>
         {voice && <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold', ready ? 'bg-emerald-50 text-emerald-700' : gpu.status === 'error' || failed ? 'bg-rose-50 text-rose-700' : 'bg-amber-50 text-amber-800')}>
           {ready ? <CheckCircle2 size={13} /> : gpu.status === 'error' || failed || shared.takenBy ? null : <Loader2 size={13} className="animate-spin" />}
-          {shared.takenBy ? 'Switched by another super user' : ready ? 'Ready' : failed ? (audience === 'lecturer' ? 'Could not load your voice' : 'Voice not loaded') : gpu.status === 'error' ? 'This voice cannot be used' : audience === 'lecturer' ? 'Getting your voice ready' : (gpu.capacity?.state === 'STARTING' ? 'Starting a GPU with this voice' : 'Getting this voice ready')}
+          {shared.takenBy ? 'Switched by another super user' : ready ? 'Ready' : failed ? (audience === 'lecturer' ? 'Could not load your voice' : 'Voice not loaded') : gpu.status === 'error' ? 'This voice cannot be used' : audience === 'lecturer' ? 'Getting your voice ready' : (gpu.capacity?.state === 'STARTING' ? 'Starting a GPU with this voice' : gpu.capacity?.state === 'WARMING' ? 'Switching the GPU to this voice' : 'Getting this voice ready')}
         </span>}
         <div className="flex w-full gap-1 rounded-lg bg-slate-100 p-1 sm:ml-auto sm:w-auto" role="tablist" aria-label="How to test">
           {[['chat', 'Chat', MessageCircle], ['read', 'Read aloud', Volume2]].map(([value, label, Icon]) => (

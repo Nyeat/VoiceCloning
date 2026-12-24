@@ -74,7 +74,9 @@ export function voiceCapacityNotice(capacity = {}) {
 // the coordinator's real READY.
 export const CAPACITY_WAITS = {
   STARTING: { estimateSeconds: 900, maxSeconds: 1200 },
-  WARMING: { estimateSeconds: 60, maxSeconds: 180 },
+  // Measured on staging 2026-12-24: five warm switches took 12-27 s from the
+  // pick ("About 50 seconds left" then closed within seconds).
+  WARMING: { estimateSeconds: 30, maxSeconds: 180 },
 };
 
 export function voiceCapacityTitle(capacity = {}) {

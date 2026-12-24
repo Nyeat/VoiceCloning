@@ -80,6 +80,8 @@ test('voice wait popup: same titles/timings everywhere, stable across polls, non
   assert.equal(switching.key, starting.key);
   assert.equal(switching.startedAt, 1_000);
   assert.equal(switching.estimateSeconds, 900);
+  // A switch on its own (no boot before it) uses the switch estimate.
+  assert.equal(voiceCapacityWait({ state: 'WARMING' }, null, 'tom', 9_000).estimateSeconds, 30);
   // Another voice is a new wait.
   assert.notEqual(voiceCapacityWait({ state: 'WARMING' }, switching, 'tom', 9_000).key, starting.key);
   // Usable, busy, simulated or unknown states never pop up.
