@@ -3408,3 +3408,14 @@
 - Tests: client 624/624; studio build OK; mvhd reader matches ffprobe on the real Maurice/Chow raw files.
   DEPLOYED 473318c studio client dev + staging (exit 0). Live check on staging (Edge): ALAC raw files now read 4:00 + 12:28
   (were 0:00). Form-reset fix not exercised live (needs a real submit).
+
+## 2026-12-24 (later) — Edit-vs-raw scored + 3 GPU popup fixes (all DEPLOYED studio client dev + staging)
+- Test doc: https://claude.ai/artifact/QWACA15i5uGRaZTZYMBqTX. 4 voices x 4 takes of one 107-word held-out passage (Read aloud),
+  scored locally (ffmpeg whisper filter, ggml-base.en). WER edit vs raw: Chow 22.9 vs 22.5, Maurice 24.5 vs 26.2 = no
+  difference (within take spread); edited steadier. Chow voices ~30% faster than real Chow; all voices pause ~half as much;
+  6 terms missed in 16/16 clips (apixaban, anticoagulation, amoxicillin, keratinocytes, psoriatic, atrial).
+- c9d8fab: Test any voice no longer prepares the first voice in the list (started a GPU nobody chose); "Choose a voice…",
+  last pick in tab restored. Checked live. f90cfa3: popup no longer closes ~2 s on a voice switch mid-boot.
+  583a62c: quick warm switch (12-27 s measured) shows badge "Switching the GPU to this voice", no popup flash; switch
+  estimate 60 -> 30 s (lib/voiceCapacity.js: other sites get it on next deploy). Checked live. Cold start 15 min = honest (~16 min).
+- Files: client/src/studio/VoiceTestBench.jsx, client/src/lib/voiceCapacity.js(+test). Tests: client 624/624; studio build OK.

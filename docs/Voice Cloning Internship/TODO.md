@@ -1,7 +1,7 @@
 # Active TODO
 
-- [ ] Edit-vs-raw test (12-24): QC + compare Chow [Edit] vs prariniporn, Maurice [Edit] vs [No Edit]; ask Natasa for Chow
-  edited Standard script + non-empty [Edit] 03 (Chow comparison unfair until then). Then a no-script run if wanted.
+- [ ] Edit-vs-raw follow-ups (doc QWACA15i5uGRaZTZYMBqTX): no-script run of Maurice [Edit]; Chow full edited set from Natasa
+  (Standard script + non-empty [Edit] 03); why Chow voices read 30% fast; add 6 always-missed terms to pronunciations.
 - [ ] Live-test baac8f9 + f46d53e (deployed dev + staging 2026-12-09/10) on staging: submit + train a set -> lecturer gets no email;
   reject -> none; approve -> exactly one (staff guide + test plan updated 2026-12-09).
 - [ ] Live-check 12-02 on staging: Part 1 + Part 2 ("My own script") -> read -> submit -> known-text.json has both files; reader full-screen

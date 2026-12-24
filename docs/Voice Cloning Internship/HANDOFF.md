@@ -3,7 +3,7 @@
 Last updated: 2026-11-30
 
 ## Current State
-- 12-24 Edit-vs-raw training test queued (Chow [Edit], Maurice [Edit]/[No Edit]); fixes 473318c (ALAC length, form reset) DEPLOYED dev + staging (CHANGELOG 12-24).
+- 12-24 Edit-vs-raw training test queued (Chow [Edit], Maurice [Edit]/[No Edit]); fixes 473318c (ALAC length, form reset) DEPLOYED dev + staging; scored: no edit-vs-raw difference; popup fixes c9d8fab/f90cfa3/583a62c deployed (CHANGELOG 12-24).
 - 12-17 DEPLOYED studio client 4be83ef (Play again) + 66154f3 (chat auto-reconnect; GPU popup only on real STARTING/WARMING) (CHANGELOG 12-17).
 - 12-16 DEPLOYED dev+staging 274bc10: Studio scripts via S3 (WAF 8 KB) + unsent audio in IndexedDB; next: live test (CHANGELOG 12-16).
 - 11-17..11-21 (CHANGELOG): training login redesign, GPU wait popups, coordinator overflow/dwell/boot retry, scale-in 30 min
