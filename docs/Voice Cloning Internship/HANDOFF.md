@@ -32,9 +32,7 @@ Last updated: 2026-11-30
 - Staging = sole authoring surface (Faculty); publish mirrors only the voice snapshot + category to Dev.
 - ElevenLabs stock voices bypass the cloned-voice coordinator.
 ## Verification Status (read this first)
-
 PROVEN LIVE, 2026-08-31:
-
 - Routing to a GPU already holding the voice; two concurrent requests fill its two slots without
   scaling. Selecting a voice/lecture prepares it on TTS, Faculty and lectures.
 - An idle GPU holding another voice is switched, not scaled past — including inside its 30s grace.
@@ -45,7 +43,6 @@ PROVEN LIVE, 2026-08-31:
 - Dev routing-only simulation message, then a real reassign and a real WAV on the fixed GPU.
 
 PROVEN LIVE/DEPLOYED, 2026-09-01:
-
 - A real lecture request saturated the resident voice, scaled desired capacity 1 -> 2 exactly once,
   and the new worker later reached `READY`; repeated prepare polls did not scale again.
 - The coordinator clears completed boots and distinguishes pending scale-out from reassignment copy.
@@ -66,7 +63,6 @@ depth 2). The burst above has not been re-run live on it.
 
 CONTRADICTION: lecture badge `cs-nathanael-ng` vs `client/env/staging/gi.env` `deanvoice-v1`; settle after a faculty publish.
 ## Deployment State
-
 - Deployed 2026-09-01: staging coordinator, Faculty and lecture bundles for truthful completed-boot,
   scale/reassignment, automatic-retry and stale-banner behavior. Prior changes are in CHANGELOG.
 - Local tests: Lambda 335/335, coordinator 54/54, client 499/499, inference worker 259/259 and
@@ -77,7 +73,6 @@ CONTRADICTION: lecture badge `cs-nathanael-ng` vs `client/env/staging/gi.env` `d
 - Staging manual capacity and shutdown controls: see current state above and docs/deployment.md.
 
 ## Queue and Scaling Contract
-
 - RISK (2026-11-20): all sites share one GPU pool; TTS/training-site fast switches can take a lecture GPU (DECISIONS).
 - Selecting a voice PREPARES it. TTS, Faculty and lecture opening run one preflight: route to a
   resident free slot, else reassign a truly idle worker, else scale.
@@ -103,7 +98,6 @@ CONTRADICTION: lecture badge `cs-nathanael-ng` vs `client/env/staging/gi.env` `d
   independent of model selection.
 
 ## Operating Rules
-
 - Read user-level `VCS_AWS_*`, map only to process `AWS_*`, assume the project role, verify account
   identity before AWS writes. Never print or persist credentials.
 - Lambda deployment merges tracked environment files into live variables; never replace the map.
@@ -111,7 +105,6 @@ CONTRADICTION: lecture badge `cs-nathanael-ng` vs `client/env/staging/gi.env` `d
 - Preserve unrelated source changes and the user's dirty working tree.
 
 ## Next Session
-
 1. Retry Nat (cs-nathanael-ng_5) in Voice Studio and confirm it slices his 25-min WAV; live-test the broken-voice path
    (TODO); then repeat the six-request three-GPU and super-overflow tests with no idle-capacity scale.
 2. Isolate the deployed frontend retry path with a synthesis failure lasting beyond the backend retry
