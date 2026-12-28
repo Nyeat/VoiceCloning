@@ -158,7 +158,7 @@ function SharedGpuTakenCard({ takenBy, voiceLabel, otherLabel, onSwitchBack }) {
 
 const BOOT_MINUTES = 15;
 const KEEP_ALIVE_MS = 5 * 60_000;
-const FORGOTTEN_TAB_MS = 10 * 60_000;
+const FORGOTTEN_TAB_MS = 30 * 60_000; // then the coordinator turns the GPU off 30 min later
 const SWITCH_MINUTES = 2;
 
 // The same popup every other site shows while a GPU starts or switches. It

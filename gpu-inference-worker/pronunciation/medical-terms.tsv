@@ -154,7 +154,7 @@ valsartan	V AE0 L S AA1 R T AE0 N
 candesartan	K AE2 N D IH0 S AA1 R T AE0 N
 telmisartan	T EH2 L M IH0 S AA1 R T AE0 N
 sacubitril	S AH0 K Y UW1 B IH0 T R IH0 L
-spironolactone	S P AY2 R AH0 N OW0 L AE1 K T OW0 N
+spironolactone	S P AY2 R OW0 N OW0 L AE1 K T OW2 N
 eplerenone	EH0 P L EH1 R AH0 N OW2 N
 furosemide	F Y UH0 R OW1 S AH0 M AY2 D
 frusemide	F R UW1 S AH0 M AY2 D
@@ -403,7 +403,7 @@ tinea	T IH1 N IY0 AH0
 candidiasis	K AE2 N D IH0 D AY1 AH0 S IH0 S
 scabies	S K EY1 B IY0 Z
 pemphigus	P EH1 M F IH0 G AH0 S
-pemphigoid	P EH1 M F IH0 G OY2 D
+pemphigoid	P EH1 M F IY0 G OY2 D
 ichthyosis	IH2 K TH IY0 OW1 S IH0 S
 vulgaris	V AH0 L G EH1 R IH0 S
 lichenification	L AY0 K EH2 N IH0 F IH0 K EY1 SH AH0 N
@@ -899,3 +899,4 @@ autoantibody	AO2 T OW0 AE1 N T IY0 B AA2 D IY0
 cardiotocograph	K AA2 R D IY0 OW0 T OW1 K OW0 G R AE2 F
 dyspnea	D IH2 S P N IY1 AH0
 splenomegaly	S P L EH2 N OW0 M EH1 G AH0 L IY0
+meningism	M EH0 N IH1 N JH IH2 Z AH0 M
