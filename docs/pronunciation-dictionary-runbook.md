@@ -3,6 +3,12 @@
 How to make the cloned voice pronounce specific English words correctly — medical terms, drug
 names, acronyms, names, and other words that come out wrong.
 
+> **Normal way (since 2026-12-28, image v46):** save the word on the site (Studio → Pronunciation, or
+> the panel in the voice tester). It goes to the shared dictionary and every running GPU on v46 uses it
+> within about 5 seconds, with no restart. Never restart a GPU that is serving users for a dictionary change.
+> Editing the host file by hand, below, is only for a machine without access to the shared dictionary;
+> on other GPUs the next sync overwrites it.
+
 ## Why words get mispronounced
 
 GPT-SoVITS picks English pronunciation with a grapheme-to-phoneme (G2P) frontend
@@ -10,8 +16,12 @@ GPT-SoVITS picks English pronunciation with a grapheme-to-phoneme (G2P) frontend
 CMU (most medical/technical terms) are **guessed**, which is why they sound wrong.
 
 There is a built-in override file, **`GPT_SoVITS/text/engdict-hot.rep`**. Each line is a word plus
-its ARPAbet phonemes, and it **hard-overrides** the dictionary. It is re-read every time the
-inference server (`api_v2.py`) starts — there is no cache to clear.
+its ARPAbet phonemes, and it **hard-overrides** the dictionary. `python/engine_launcher.py`
+checks it before each sentence and reloads it when it changed. On images v45 and older it is read only
+when the inference server (`api_v2.py`) starts.
+
+Order: shared dictionary > the engine's own dictionary > `pronunciation/big-dictionary.rep.gz`
+(230,896 words) > the engine's guess.
 
 ## Where the file lives
 
@@ -57,8 +67,8 @@ cat /home/ubuntu/gpt-sovits-v2pro/GPT_SoVITS/text/engdict-hot.rep
 ```
 Each line should be `WORD` + phonemes, with nothing glued onto a single line.
 
-### 5. Reload (required)
-Changes only load when `api_v2.py` restarts:
+### 5. Reload (images v45 and older only)
+On v46 and later the next sentence uses the change. Older images load it only when `api_v2.py` restarts:
 - **Webapp:** TTS page → **Stop inference → Start inference**, or
 - **Shell:** `sudo systemctl restart gpu-inference-worker.service`, then Start inference in the webapp.
 

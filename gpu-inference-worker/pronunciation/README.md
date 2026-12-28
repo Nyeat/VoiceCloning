@@ -5,7 +5,8 @@ feed to GPT-SoVITS. GPT-SoVITS guesses the pronunciation of any word not in the 
 dictionary (most scientific / medical / technical terms), so those words come out
 wrong **deterministically** — the same wrong sound every time, which retries and
 re-seeding cannot fix. The fix is a hard phoneme override in
-`GPT_SoVITS/text/engdict-hot.rep`, which the inference server re-reads on startup.
+`GPT_SoVITS/text/engdict-hot.rep`, which the engine re-reads when it changes
+(images v45 and older: only on startup).
 
 This file exists so those overrides live in git (reproducible, reviewable, durable)
 instead of only on the EC2 host, where they are lost on a rebuild/reimage. It is the
@@ -23,7 +24,7 @@ cp /home/ubuntu/gpt-sovits-v2pro/GPT_SoVITS/text/engdict-hot.rep ~/engdict-hot.r
 printf '\n' >> /home/ubuntu/gpt-sovits-v2pro/GPT_SoVITS/text/engdict-hot.rep
 cat engdict-hot.additions.rep >> /home/ubuntu/gpt-sovits-v2pro/GPT_SoVITS/text/engdict-hot.rep
 
-# 3. reload — restart inference (engdict-hot.rep is only read on api_v2.py startup)
+# 3. images v45 and older only: restart inference. Newer images pick the change up by themselves.
 sudo systemctl restart gpu-inference-worker.service
 #   …then click Start inference in the webapp, or use the TTS page Stop → Start buttons.
 ```
@@ -55,5 +56,11 @@ dictionaries of both environments (report first, then `--apply`):
 node scripts/sync-medical-pronunciations.mjs --prefix echolect-staging/ --prefix echolect/ --apply
 ```
 
-GPUs load the shared dictionary each time their engine starts or they change voice. Entries
+Running GPUs pick up changes within about 5 seconds, without a restart (image v46 and later). Entries
 saved by a person on the site win over this list.
+
+## Backup dictionary (`big-dictionary.rep.gz`)
+
+230,896 words the engine would otherwise guess. Lowest priority: saved words and the engine's own
+dictionary win. Words under four letters are left out so abbreviations are still spelled out. Put
+corrections in the shared dictionary, not in this file.
