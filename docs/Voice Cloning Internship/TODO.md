@@ -6,7 +6,7 @@
 - [ ] Security: a staging launch-template start-up token was printed in a session log on 2026-12-24. Rotate it (`scripts/set-staging-prime-auth.ps1`; check with the admin).
 - [ ] Still wrong with every sound tried (model limit; respell in the script or check by ear): ramipril, levetiracetam, empagliflozin, tazobactam, melaena, ipratropium, flucloxacillin.
 - [ ] Finish 12-28: deploy workers to the dev box and fixed staging box, read the real-route scores (`/opt/lab/real.json` on i-0f0da8be59367f7a8), stop the lab GPUs,
-  delete S3 echolect-staging/{lab,deploy-temp}, rewrite the test doc.
+  delete S3 echolect-staging/{lab,deploy-temp}.
 - [ ] Security: staging coordinator auth tokens were printed in a session log on 2026-12-28. Rotate with `scripts/rotate-staging-coordinator-auth.ps1`.
 - [ ] Delete the stopped staging instances voice-gpu-staging-image-builder and voice-gpu-staging-canary-v46 (needs an admin: the role can only stop them).
 - [ ] Live-check 473318c form reset (needs a real submit) and f90cfa3 (switch voice while a GPU is starting: popup stays open).
