@@ -3474,3 +3474,10 @@
 - Big dictionary alone, 4 unseen passages, 32 clips: WER 12.3 -> 10.3 and 13.7 -> 11.7, terms 71 -> 75%; voice match unchanged.
 - Tried, not shipped: training labels from the shared dictionary + stricter clip filter (10.4 vs 10.1 WER = tie); 10 engine settings (none better).
 - Tests: lambda 526, client 625, inference worker 282 + 5 Python, gpu-worker 45, publisher 3: all pass.
+
+## 2026-12-28 (afternoon) — Workers updated on dev + fixed staging; website-route results; edited vs raw rerun
+- Deployed c4d2081 workers to the dev GPU and the fixed staging GPU: services healthy, shared dictionary synced (3,536 / 3,533 entries). Dev GPU stopped after.
+- Website route (`/inference/tts` with checks and retries), 7 passages x 2 takes, old dictionary -> new. Old = 25c1673 + the c13224d checker fix, because
+  the old checker stalls. Maurice: WER 17.6 -> 8.9, terms 55 -> 82%. Chow edited: 16.7 -> 7.8, 58 -> 84%. Three never-tuned passages: terms 36 -> 71%
+  and 41 -> 77%. Voice match 0.975 -> 0.975 and 0.963 -> 0.959. Correction: the first run noted above as "still running" had failed (test sent prompt_lang "EN"; must be "en").
+- Matched Chow, same 5 recordings, 17 passages x 2, all fixes: raw 9.4% WER / 81% terms, edited 12.9% / 77% (WER difference 3.5, 95% 0.5 to 6.5). One speaker, one training each.
