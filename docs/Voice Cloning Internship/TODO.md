@@ -4,8 +4,11 @@
   lichenified, emollient, apixaban with Whisper large-v3; full edited Chow set from Natasa (Standard script + non-empty [Edit] 03);
   try a slower pace; approve or withdraw the test voices _2 to _7 in Quality check.
 - [ ] Security: a staging launch-template start-up token was printed in a session log on 2026-12-24. Rotate it (`scripts/set-staging-prime-auth.ps1`; check with the admin).
-- [ ] Pronunciation still wrong after tuning: ramipril, oesophageal, lichenified. Re-record keratinocytes; check arrhythmia, omeprazole, dyspnoea by ear.
-- [ ] Boot one GPU from LT v45 and check its log shows "hot dictionary sync". Dev and staging dictionaries differ (939 entries only on dev): decide whether to merge.
+- [ ] Still wrong with every sound tried (model limit; respell in the script or check by ear): ramipril, levetiracetam, empagliflozin, tazobactam, melaena, ipratropium, flucloxacillin.
+- [ ] Finish 12-28: deploy workers to the dev box and fixed staging box, read the real-route scores (`/opt/lab/real.json` on i-0f0da8be59367f7a8), stop the lab GPUs,
+  delete S3 echolect-staging/{lab,deploy-temp}, rewrite the test doc.
+- [ ] Security: staging coordinator auth tokens were printed in a session log on 2026-12-28. Rotate with `scripts/rotate-staging-coordinator-auth.ps1`.
+- [ ] Delete the stopped staging instances voice-gpu-staging-image-builder and voice-gpu-staging-canary-v46 (needs an admin: the role can only stop them).
 - [ ] Live-check 473318c form reset (needs a real submit) and f90cfa3 (switch voice while a GPU is starting: popup stays open).
 - [ ] Live-test baac8f9 + f46d53e (deployed dev + staging 2026-12-09/10) on staging: submit + train a set -> lecturer gets no email;
   reject -> none; approve -> exactly one (staff guide + test plan updated 2026-12-09).

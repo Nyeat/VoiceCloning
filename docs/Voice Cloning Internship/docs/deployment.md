@@ -91,8 +91,8 @@ Reapplying provisioning/daily-schedule scripts can restore automatic operation.
 - ASG replacement after an EC2 member is stopped is capacity maintenance, not synthesis scale-out.
   Check scaling activity cause and EC2 state-transition reason before combining those incidents.
 - Worker runtime changes must be baked into and canaried from the launch-template AMI; patching current
-  workers alone does not update future scale-outs. Current: LT v45 / ami-013debd5d0fc543e4 (c13224d, 2026-12-24),
-  rollback v43 (ami-0130f727166b5e0d8). Never restart gpu-inference-worker on an in-service ASG GPU: the ELB check fails and the ASG
+  workers alone does not update future scale-outs. Current: LT v46 / ami-06dba47ca65dd90e0 (1f99aa0, 2026-12-28),
+  rollback v45 (ami-013debd5d0fc543e4). The role cannot SetDesiredCapacity. Never restart gpu-inference-worker on an in-service ASG GPU: the ELB check fails and the ASG
   terminates it (14 min outage 2026-12-24). Bake a new image, or scale out first. Canary a new image outside the ASG with `run-instances --launch-template ...,Version=N
   --subnet-id subnet-0c1937ef298f54500` (the LT has no subnet); the role cannot terminate it, only stop it.
   Host repo files on the image are root-owned: chown to ubuntu before `git checkout`; SSM runs `sh`, not bash.
@@ -720,9 +720,8 @@ training + gateway (`idle-threshold-not-met`), dev Lambda has `GPU_GATEWAY_ACTIV
 
 ## Shared Pronunciation Dictionary (2026-12-24)
 - Source: `s3://<shared bucket>/{echolect-staging|echolect}/pronunciation-dictionary/english/*.json` (ap-southeast-1; `echolect` = dev).
-  The worker writes it to GPT-SoVITS `text/engdict-hot.rep` and deletes `engdict_cache.pickle`. The engine reads it only while starting.
-- When a GPU picks up new words: every engine launch (`InferenceServer.beforeLaunch`), and on a voice switch or `/inference/start`
-  (`startWithDictionary`: restarts a running engine only if entries changed). If S3 fails, the engine starts with the copy on disk.
+  The worker writes it to GPT-SoVITS `text/engdict-hot.rep` and deletes `engdict_cache.pickle`. The engine re-reads it before each clip (2026-12-28).
+- When a GPU picks up new words: within ~5 s (`dictionaryWatcher`), without a restart; also at every engine launch and voice switch. If S3 fails, the engine starts with the copy on disk.
 - Publish words: edit `gpu-inference-worker/pronunciation/medical-terms.tsv` (`word<TAB>ARPABET`), then from the repo root
   `node scripts/sync-medical-pronunciations.mjs --prefix echolect-staging/ --prefix echolect/` (report only), then add `--apply`.
   Entries saved on a site win. Backups: `pronunciation-dictionary/backups/`. No deploy needed.

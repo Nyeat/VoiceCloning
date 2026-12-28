@@ -442,3 +442,5 @@ These live in runtime configuration and will not appear in any branch diff:
   come -> refused. Unpublished draft test slots never block; the reset removes them (named in the warning).
   Test slots are only assigned to someone with an approved voice and nothing newer in training/QC/failed.
   The lecturer page offers feedback after any of their slots ends until they send it, even with another slot booked.
+- 2026-12-28: Pronunciation order: shared dictionary > engine dictionary > big dictionary > engine guess. Saved words apply live; never
+  restart an engine for a dictionary change. Generated sounds only ever go in the big dictionary. Sounds tuned by listening test must also be medically correct.

@@ -3461,3 +3461,16 @@
   re-recorded. Maurice raw p1-p3, base.en: WER 46.9 -> 31.8, terms 13 -> 40%.
 - Checker hang: worker waits 180 s for the lost reply, but the site gives up first (one request measured 50.8 s, then 500).
 - Test doc has the round-2 section (rev 18). The account in use since ~21:00 SGT cannot open it; edit it from the owner's account.
+
+## 2026-12-28 — Live shared dictionary, big fallback dictionary, Studio logic fixes (DEPLOYED dev + staging)
+- Commits 23ba740, 1f99aa0, 6d56a3a. Lambda + studio, live-fast, training, record (both), chatbot-text (staging). LT v46 default.
+- Engine: `python/engine_launcher.py` re-reads saved words before each clip; `dictionaryWatcher.js` checks S3 every 5 s. Measured on a
+  staging GPU: saved -> live in ~3 s, no restart. Words the engine would guess come from `pronunciation/big-dictionary.rep.gz` (230,896 words).
+- Studio: shared list ("Every voice") for staff and lecturers, staff Pronunciation page; Publish is per calendar; staff uploads submit
+  directly and name the person; a staff test tab stops keeping its GPU after 30 min without use (one held a GPU 94 min idle).
+- Dictionaries merged: dev and staging now share the same words (backups in `pronunciation-dictionary/backups/`). Fixed wrong staging
+  entries: equilibrium (said "environment"), realize ("achieving"), catalase, catalysis. 20 medical words tuned by listening test.
+- Results (Whisper large-v3): lab bench without the site's retries, old dictionary -> new, 17 passages x 2 takes per voice. Maurice edited: WER 18.9 -> 12.1, terms 57 -> 82%; Chow edited: 26.1 -> 12.9, 48 -> 77%. Three passages never tuned on: Maurice terms 44 -> 71%, Chow 33 -> 71%. Voice match (resemblyzer) 0.975 -> 0.973 and 0.951 -> 0.954. Same measurement through the real site route is still running (v46 test copy vs old code on the image builder; clips in S3 echolect-staging/deploy-temp/real/).
+- Big dictionary alone, 4 unseen passages, 32 clips: WER 12.3 -> 10.3 and 13.7 -> 11.7, terms 71 -> 75%; voice match unchanged.
+- Tried, not shipped: training labels from the shared dictionary + stricter clip filter (10.4 vs 10.1 WER = tie); 10 engine settings (none better).
+- Tests: lambda 526, client 625, inference worker 282 + 5 Python, gpu-worker 45, publisher 3: all pass.

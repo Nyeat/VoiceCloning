@@ -210,7 +210,7 @@ unsent `uploading` set with no files from the same submitter instead of adding a
 `POST slots/:id/claim|release|move` (recording sessions; one per person, move = change), unauthenticated
 `POST auth/login` (email only -> `{ token }`, new address = new account; super-user address -> `{ codeSent }`, resend
 with `code`; no register route) and `POST auth/google` (hidden); token sent as X-VCS-Entra-Token; super users exempt from consent,
-`GET voices/:voice/access`, `GET|POST|DELETE voices/:voice/pronunciations`, `POST voices/:voice/pronunciations/apply`.
+`GET voices/:voice/access`, `GET|POST|DELETE voices/:voice/pronunciations`, `POST voices/:voice/pronunciations/apply`. Shared list: `GET pronunciations?search=|word=`, `POST|DELETE pronunciations`.
 Super users (`admin/...`): `GET overview`, `POST tick`, `POST jobs/:id/review|retry|cancel|request-recordings`,
 `POST slots` (kind recording|test), `PUT|DELETE slots/:id`, `POST slots/publish`, `POST|PUT|DELETE superusers[/:email]`.
 `POST admin/jobs/:id/new-audio` { files[] } -> `{ uploads, voiceName }` (fresh dataset folder = next voice name; set in

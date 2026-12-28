@@ -496,3 +496,6 @@
 - Voice Studio (2026-11-23, open): since 93835dd hides finished sessions, someone whose session ended with nothing
   uploaded drops off the line (Stop 2 "Recorded · upload audio" never shows). Workaround: "Upload for anyone". Fix idea:
   keep a finished recording session in the overview while its person has no submitted set.
+- 2026-12-28 FIXED: a staff "Test any voice" tab left open pinged every 5 min, so its GPU never idled off. Now stops after 30 min without use.
+- 2026-12-28 FIXED: "Publish" on the test-slot page also published recording drafts (and emailed people). Now per calendar.
+- 2026-12-28 FIXED: "Look up" on the pronunciation panel crashed the page.
