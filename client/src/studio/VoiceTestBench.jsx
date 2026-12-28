@@ -7,6 +7,7 @@
 // tests on their own (switched to the picked voice at once), reserved so no
 // other site or person switches it while this page uses it.
 import React, { useEffect, useRef, useState } from 'react';
+import { createActivityWatch } from '../lib/userActivity.js';
 import { useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle, CheckCircle2, Download, Loader2, MessageCircle, Mic, Play, RotateCcw, ScanSearch, Send, Square, Volume2,
@@ -48,12 +49,18 @@ function splitSentences(text) {
 // coordinator's answer (state, startedAt, message). error: why it cannot.
 // paused: another super user has the shared GPU on another voice; stop asking
 // (asking would switch it back under them). round: asked again after a pause.
-function useVoiceReady(voiceName, paused = false, round = 0) {
+// stopWhenIdle: a forgotten tab lets the GPU go (super users; a lecturer's slot keeps theirs).
+function useVoiceReady(voiceName, paused = false, round = 0, stopWhenIdle = false) {
   const [state, setState] = useState({ status: 'checking', capacity: null, error: '' });
   useEffect(() => {
     if (!voiceName || paused) return undefined;
     let cancelled = false;
     let timer = null;
+    const activity = stopWhenIdle ? createActivityWatch() : null;
+    const keepAlive = () => {
+      if (activity && activity.idleMs() >= FORGOTTEN_TAB_MS) activity.onNextUse(check);
+      else check();
+    };
     const voiceProfileId = buildVoiceProfileId(voiceName);
     let ensured = false;
     async function check() {
@@ -78,8 +85,8 @@ function useVoiceReady(voiceName, paused = false, round = 0) {
         if (data?.canStartConversation) {
           setState({ status: 'ready', capacity: data, error: '' });
           // Keep-alive: asking again marks the GPU as still in use, so its
-          // reservation (35 min from last use) never lapses while the page is open.
-          timer = window.setTimeout(check, KEEP_ALIVE_MS);
+          // reservation (35 min from last use) never lapses while the page is in use.
+          timer = window.setTimeout(keepAlive, KEEP_ALIVE_MS);
           return;
         }
         setState({ status: 'starting', capacity: data, error: '' });
@@ -99,8 +106,8 @@ function useVoiceReady(voiceName, paused = false, round = 0) {
     }
     setState({ status: 'checking', capacity: null, error: '' });
     check();
-    return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [voiceName, paused, round]);
+    return () => { cancelled = true; window.clearTimeout(timer); activity?.stop(); };
+  }, [voiceName, paused, round, stopWhenIdle]);
   return state;
 }
 
@@ -151,6 +158,7 @@ function SharedGpuTakenCard({ takenBy, voiceLabel, otherLabel, onSwitchBack }) {
 
 const BOOT_MINUTES = 15;
 const KEEP_ALIVE_MS = 5 * 60_000;
+const FORGOTTEN_TAB_MS = 10 * 60_000;
 const SWITCH_MINUTES = 2;
 
 // The same popup every other site shows while a GPU starts or switches. It
@@ -765,7 +773,7 @@ export default function VoiceTestBench({
   const [tab, setTab] = useState('chat');
   const [pick, setPick] = useState(null);
   const shared = useSharedGpu(voice, audience === 'superuser');
-  const gpu = useVoiceReady(voice, Boolean(shared.takenBy), shared.round);
+  const gpu = useVoiceReady(voice, Boolean(shared.takenBy), shared.round, audience === 'superuser');
   const baseWait = useVoiceWait(voice, gpu);
   // Switching back after another super user took the GPU: say why it is switching.
   const wait = baseWait && shared.switchedBy && baseWait.state !== 'STARTING' ? {
