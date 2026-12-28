@@ -308,7 +308,7 @@ export function StaffAvailability({ overview, onAction }) {
 
   const waitingAll = slots.filter((slot) => awaitsHost(slot, slots) && same(slotHosts(slot)[0] || '', me)).sort((a, b) => a.start.localeCompare(b.start));
   const takenFromMe = overriddenFor(slots, me);
-  const drafts = overview.draftCount || 0;
+  const drafts = overview.draftCounts?.recording ?? overview.draftCount ?? 0;
   const awaiting = overview.awaitingHost ?? waitingAll.length;
   const marks = useMemo(() => {
     const map = new Map();
@@ -387,7 +387,7 @@ export function StaffAvailability({ overview, onAction }) {
           </div>
           <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
             {me && <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">Signed in as <StaffChip name={me} size="sm" /></span>}
-            <Button variant={drafts ? 'success' : 'outline'} disabled={!drafts} className="w-full sm:w-auto" onClick={() => onAction(publishSlots)}>
+            <Button variant={drafts ? 'success' : 'outline'} disabled={!drafts} className="w-full sm:w-auto" onClick={() => onAction(() => publishSlots('recording'))}>
               Publish {drafts ? `${drafts} change${drafts === 1 ? '' : 's'}` : '(nothing to publish)'}
             </Button>
           </div>

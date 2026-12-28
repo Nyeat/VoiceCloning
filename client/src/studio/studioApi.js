@@ -135,7 +135,10 @@ export const savePronunciation = (voice, entry) => api.post(`/studio/voices/${en
 // DELETE never carries a body: CloudFront's signed Lambda origin rejects a DELETE
 // with one (403 "signature does not match"), so arguments go in the query string.
 export const deletePronunciation = (voice, word) => api.delete(`/studio/voices/${enc(voice)}/pronunciations`, { params: { word } }).then((res) => res.data);
-export const applyPronunciations = (voice) => api.post(`/studio/voices/${enc(voice)}/pronunciations/apply`, {}).then((res) => res.data);
+// The shared dictionary: every voice, every site.
+export const getSharedPronunciations = (search = '') => api.get('/studio/pronunciations', { params: { search } }).then((res) => res.data);
+export const saveSharedPronunciation = (entry, search = '') => api.post('/studio/pronunciations', entry, { params: { search } }).then((res) => res.data);
+export const deleteSharedPronunciation = (word, search = '') => api.delete('/studio/pronunciations', { params: { word, search } }).then((res) => res.data);
 
 export const getOverview = () => api.get('/studio/admin/overview').then((res) => res.data);
 export const runTick = () => api.post('/studio/admin/tick', {}).then((res) => res.data);
@@ -147,7 +150,7 @@ export const editSlot = (id, changes) => api.put(`/studio/admin/slots/${enc(id)}
 export const deleteSlot = (id) => api.delete(`/studio/admin/slots/${enc(id)}`).then((res) => res.data);
 // A published test slot's saved-but-unpublished changes (slot.pending) are thrown away.
 export const discardSlotChanges = (id) => api.delete(`/studio/admin/slots/${enc(id)}/pending`).then((res) => res.data);
-export const publishSlots = () => api.post('/studio/admin/slots/publish', {}).then((res) => res.data);
+export const publishSlots = (kind) => api.post('/studio/admin/slots/publish', { kind }).then((res) => res.data);
 export const retryJob = (jobId) => api.post(`/studio/admin/jobs/${enc(jobId)}/retry`, {}).then((res) => res.data);
 export const cancelJob = (jobId, { email = false, notes = '' } = {}) => api.post(`/studio/admin/jobs/${enc(jobId)}/cancel`, { email, notes }).then((res) => res.data);
 export const recordTestActivity = () => api.post('/studio/admin/test-activity', {}).then((res) => res.data);

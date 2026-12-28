@@ -14,6 +14,8 @@ const SESSION_KEYS = (() => {
 
 const T0 = Date.parse('2026-11-20T01:00:00Z');
 const MIN = 60_000;
+// Sessions are checked against the real clock: without this they expire 30 days after T0.
+Date.now = () => T0;
 
 function harness({ realAuth = false, googleVerifier = null, callModel = undefined, preloadAnswer = null, voiceFailures = [], stored = {} } = {}) {
   const written = [];
@@ -26,6 +28,7 @@ function harness({ realAuth = false, googleVerifier = null, callModel = undefine
   const preloaded = [];
   const released = [];
   const preloadedOwners = [];
+  const shared = new Map();
   const store = createMemoryStore();
   const env = {
     STUDIO_SUPERUSERS: 'boss@ntu.edu.sg', STUDIO_PUBLIC_URL: 'https://studio.example', ...SESSION_KEYS,
@@ -48,6 +51,13 @@ function harness({ realAuth = false, googleVerifier = null, callModel = undefine
     readJson: async (key) => stored[key] ?? null,
     writeJson: async (key, value) => { written.push({ key, value }); },
     ...(callModel ? { callModel } : {}),
+    sharedDictionary: {
+      readObject: async (key) => {
+        if (!shared.has(key)) throw Object.assign(new Error('missing'), { name: 'NoSuchKey' });
+        return shared.get(key);
+      },
+      writeObject: async (key, body) => { shared.set(key, body); },
+    },
     applyPronunciation: async () => ({ ready: true }),
     preloadVoice: async (name, ownerKey) => { preloaded.push(name); preloadedOwners.push(ownerKey); return preloadAnswer ? preloadAnswer(name) : undefined; },
     listVoiceFailures: async () => voiceFailures,
@@ -61,16 +71,18 @@ function harness({ realAuth = false, googleVerifier = null, callModel = undefine
       : { authorize: async (event) => ({ email: event.headers['x-user'], synthetic: false, passwordAccount: event.headers['x-password'] === '1' }) },
   });
   const call = async (user, method, path, body, extraHeaders = {}) => {
+    const [route, query] = path.split('?');
     const res = await handler({
-      rawPath: `/api/studio/${path}`,
+      rawPath: `/api/studio/${route}`,
       requestContext: { http: { method } },
+      ...(query ? { queryStringParameters: Object.fromEntries(new URLSearchParams(query)) } : {}),
       headers: { 'x-user': user, ...extraHeaders },
       body: body ? JSON.stringify(body) : undefined,
     });
     return { status: res.statusCode, body: JSON.parse(res.body) };
   };
   return {
-    call, sent, started, store, trained, preloaded, preloadedOwners, released, written,
+    call, shared, sent, started, store, trained, preloaded, preloadedOwners, released, written,
     advance: (minutes) => { now += minutes * MIN; },
     finishWorker: (expName, status = 'complete') => { worker = { status, expName }; if (status === 'complete') trained.add(expName); },
   };
@@ -931,4 +943,27 @@ test('super user uploads new audio for an approved set: retrains, status updates
   h.finishWorker(started.body.voiceName);
   const tick = await h.call(boss, 'POST', 'admin/tick');
   assert.equal(tick.body.jobs.find((j) => j.id === a1).status, 'review');
+});
+
+test('a word fixed by anyone is in the shared dictionary for everyone; only staff remove other people\'s words', async () => {
+  const [alice, bob, boss] = ['alice@ntu.edu.sg', 'bob@ntu.edu.sg', 'boss@ntu.edu.sg'];
+  const h = harness();
+  const saved = await h.call(alice, 'POST', 'pronunciations', { word: 'Ramipril', arpabet: 'r ae1 m ih p r ih l' });
+  assert.equal(saved.status, 200, JSON.stringify(saved.body));
+  const seen = await h.call(bob, 'GET', 'pronunciations?search=rami');
+  assert.equal(seen.body.entries[0].arpabet, 'R AE1 M IH0 P R IH0 L');
+  assert.equal(seen.body.entries[0].canRemove, false);
+  assert.equal(seen.body.entries[0].updatedBy, undefined, 'other lecturers do not see who');
+  assert.equal((await h.call(bob, 'DELETE', 'pronunciations?word=ramipril')).status, 403);
+
+  // Bob corrects it by ear; the exact sounds stay on file for training.
+  assert.equal((await h.call(bob, 'POST', 'pronunciations', { word: 'ramipril', soundsLike: 'ram' })).status, 400);
+  assert.equal((await h.call(bob, 'POST', 'pronunciations', { word: 'ramipril', soundsLike: 'ram ih pril' })).status, 200);
+  const stored = JSON.parse(h.shared.get('pronunciation-dictionary/english/medical.json').toString());
+  assert.equal(stored.entries.length, 1);
+  assert.equal(stored.entries[0].arpabet, 'R AE1 M IH0 P R IH0 L');
+  const staff = await h.call(boss, 'GET', 'pronunciations');
+  assert.equal(staff.body.entries[0].soundsLike, 'ram ih pril');
+  assert.equal(staff.body.entries[0].updatedBy, bob);
+  assert.equal((await h.call(boss, 'DELETE', 'pronunciations?word=Ramipril')).body.totalWords, 0);
 });

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { GPT_SOVITS_ROOT } from '../config.js';
+import zlib from 'zlib';
+import { GPT_SOVITS_ROOT, SCRIPTS } from '../config.js';
 import { prepareTextForSynthesis } from './textPronunciation.js';
 
 // The dictionaries GPT-SoVITS' english.py consults, in the same order it does:
@@ -23,6 +24,19 @@ function hotFileMtime(root) {
   }
 }
 
+// The big dictionary the engine is launched with (python/engine_launcher.py).
+let bigWords = null;
+function bigDictionaryWords() {
+  if (bigWords) return bigWords;
+  try {
+    bigWords = zlib.gunzipSync(fs.readFileSync(SCRIPTS.bigDictionary)).toString('utf-8')
+      .split('\n').map((line) => line.split(' ')[0]).filter((word) => word && !word.startsWith('#'));
+  } catch {
+    bigWords = [];
+  }
+  return bigWords;
+}
+
 function loadDictionaryWords(root) {
   const words = new Set();
   if (!root) return words;
@@ -41,6 +55,8 @@ function loadDictionaryWords(root) {
       // A missing/one unreadable file must never fail the whole scan.
     }
   }
+  // Only on top of a real engine dictionary: alone it says nothing about the engine.
+  if (words.size > 0) for (const word of bigDictionaryWords()) words.add(word);
   return words;
 }
 

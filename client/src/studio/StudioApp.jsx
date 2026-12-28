@@ -18,6 +18,7 @@ import { TooltipProvider } from '@/components/ui/tooltip';
 import { GpuStatusProvider } from '@/lib/gpuStatus.jsx';
 import { cn } from '@/lib/utils';
 import { getMyVoiceProfiles } from '@/services/api';
+import PronunciationPanel from './PronunciationPanel.jsx';
 import VoiceTestBench from './VoiceTestBench.jsx';
 import { OwnScriptInput, RecordWorkspace, audioDuration } from './RecordApp.jsx';
 import { resolveKnownText, uploadScriptChoices, uploadsMissingScript } from './uploadScript.js';
@@ -738,7 +739,7 @@ function Schedule({ overview, onAction, kind = 'test' }) {
     () => addHosts([], [...overview.slots.flatMap((slot) => slotHosts(slot)), ...knownStaff()].join(','), 20),
     [overview.slots],
   );
-  const drafts = overview.draftCount || 0;
+  const drafts = overview.draftCounts?.[kind] ?? overview.draftCount ?? 0;
   // Staff availability (recording): who is looking (their super-user name, else the
   // last staff name this browser used), free time a booking would take, open hours.
   const auth = useAuth();
@@ -875,7 +876,7 @@ function Schedule({ overview, onAction, kind = 'test' }) {
             <h2 className="font-semibold text-slate-900">{copy.title}</h2>
             <p className="mt-1 text-sm text-slate-600">{copy.help}</p>
           </div>
-          <Button variant={drafts ? 'success' : 'outline'} size="lg" disabled={!drafts} className="w-full sm:w-auto" onClick={() => onAction(publishSlots)}>
+          <Button variant={drafts ? 'success' : 'outline'} size="lg" disabled={!drafts} className="w-full sm:w-auto" onClick={() => onAction(() => publishSlots(kind))}>
             Publish {drafts ? `${drafts} change${drafts === 1 ? '' : 's'}` : '(nothing to publish)'}
           </Button>
         </div>
@@ -1031,7 +1032,7 @@ function SuperTest() {
   if (error) return <Notice tone="error">{error}</Notice>;
   if (!voices) return <div className="flex justify-center py-16"><Loader2 className="animate-spin text-slate-400" /></div>;
   if (voices.length === 0) return <Notice tone="info">No trained voices yet.</Notice>;
-  return <TestBench voiceNames={voices} voiceLabels={labels} canApply />;
+  return <TestBench voiceNames={voices} voiceLabels={labels} />;
 }
 
 // ── Feedback & super users ───────────────────────────────────────────────
@@ -1273,6 +1274,7 @@ function SuperuserConsole() {
               <Route path="/quality/test" element={<Stage stopKey="qc"><QualityTabs /><SuperTest /></Stage>} />
               <Route path="/test" element={<Navigate to="/quality/test" replace />} />
               <Route path="/superusers" element={<Superusers overview={data} onAction={onAction} />} />
+              <Route path="/pronunciation" element={<div className="mx-auto w-full max-w-2xl"><PronunciationPanel /></div>} />
               <Route path="/cleanup" element={<CleanUp overview={data} onAction={onAction} />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>
@@ -1603,7 +1605,7 @@ function LecturerHome({ me: initialMe, refresh }) {
           )}
           <p className="text-sm text-white/85">Paste some text to hear it read in your voice, or chat with it. Fix any word it says wrongly in the Pronunciation panel. Send your feedback below whenever you like — you can keep testing after it.</p>
         </div>
-        <TestBench voiceNames={openVoices.map((voice) => voice.voiceName)} voiceLabels={voiceLabels} canApply audience="lecturer" slotWarm={slot?.warm || null} />
+        <TestBench voiceNames={openVoices.map((voice) => voice.voiceName)} voiceLabels={voiceLabels} audience="lecturer" slotWarm={slot?.warm || null} />
         {feedbackTarget && (
           <div className="space-y-2">
             {testable.length > 1 && (

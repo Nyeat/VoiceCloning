@@ -112,7 +112,7 @@ export const FAQ = [
       ['What happens after training?', 'A super user listens to your voice. If it is good, we email you a reserved time to test it. If not, we retrain it with adjusted settings, or ask you to record again.'],
       ['Why do I get a time slot?', 'Voices run on one shared GPU, which can serve one voice at a time. During your slot it runs only your voice, so it is fast and private.'],
       ['How do I test my voice?', 'Open the link in your email (or sign in to Voice Studio) during your slot. You can chat with your voice, type text for it to read aloud, and correct how it pronounces words.'],
-      ['It says a word wrongly — can I fix it?', 'Yes. In the Pronunciation panel, add the word and how it should sound (for example, "koh hee sin"), or give exact sounds in ARPAbet. Corrections apply only to your voice.'],
+      ['It says a word wrongly — can I fix it?', 'Yes. In the Pronunciation panel, add the word and how it should sound (for example, "koh hee sin"), or give exact sounds in ARPAbet. Corrections go to the shared dictionary, so every voice says the word properly within a few seconds. Pick “Only this voice” if you say it your own way.'],
       ['How do I give feedback?', 'Use the star rating and comment box on the test page. The Voice Studio team reads every comment.'],
     ],
   },

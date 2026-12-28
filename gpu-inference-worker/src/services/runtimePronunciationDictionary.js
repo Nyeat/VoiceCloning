@@ -57,11 +57,11 @@ export function dedupePronunciationEntries(entries = []) {
   for (const rawEntry of entries) {
     const word = normalizeWord(rawEntry?.word);
     const arpabet = normalizeArpabet(rawEntry?.arpabet);
-    if (!word || !arpabet) continue;
-    const candidate = { ...rawEntry, word, arpabet };
+    const synthesisAlias = normalizeSynthesisAlias(rawEntry?.synthesisAlias);
+    if (!word || (!arpabet && !synthesisAlias)) continue;
+    const candidate = { ...rawEntry, word, arpabet, synthesisAlias };
     delete candidate.readable;
-    candidate.synthesisAlias = normalizeSynthesisAlias(candidate.synthesisAlias);
-    if (!candidate.synthesisAlias) delete candidate.synthesisAlias;
+    if (!synthesisAlias) delete candidate.synthesisAlias;
     const key = word.toLowerCase();
     const current = byWord.get(key);
     const candidateTime = updatedAtValue(candidate);
@@ -146,6 +146,14 @@ function invalidateCompiledDictionaryCache(gptSovitsRoot, { force = false } = {}
   return false;
 }
 
+// The engine may read the file at any moment (python/engine_launcher.py), so it is
+// swapped in whole: a half-written dictionary is never seen.
+function replaceFile(filePath, content) {
+  const temporary = `${filePath}.${process.pid}.tmp`;
+  fs.writeFileSync(temporary, content, 'utf-8');
+  fs.renameSync(temporary, filePath);
+}
+
 export function writeHotDictionaryOverrides(gptSovitsRoot = GPT_SOVITS_ROOT, entries = []) {
   const lines = buildHotDictionaryLines(entries);
   if (!gptSovitsRoot) return { written: false, lines: 0, changed: false, cacheInvalidated: false };
@@ -158,7 +166,7 @@ export function writeHotDictionaryOverrides(gptSovitsRoot = GPT_SOVITS_ROOT, ent
   if (lines.length === 0) {
     const next = `${current.replace(pattern, '\n').trimEnd()}\n`;
     const changed = next !== current;
-    if (changed) fs.writeFileSync(filePath, next, 'utf-8');
+    if (changed) replaceFile(filePath, next);
     const cacheInvalidated = invalidateCompiledDictionaryCache(gptSovitsRoot, { force: changed });
     return { written: true, lines: 0, changed, cacheInvalidated };
   }
@@ -176,7 +184,7 @@ export function writeHotDictionaryOverrides(gptSovitsRoot = GPT_SOVITS_ROOT, ent
   const next = `${withoutAdminWords.trimEnd()}\n\n${block}\n`;
 
   const changed = next !== current;
-  if (changed) fs.writeFileSync(filePath, next, 'utf-8');
+  if (changed) replaceFile(filePath, next);
   // The hot entries only reach g2p after the compiled cache is rebuilt. Force the
   // drop when we just rewrote the file; otherwise still drop a cache that predates
   // the hot file so an already-current hot file self-heals. The engine restart in
@@ -293,6 +301,30 @@ export function getActivePronunciationVoice() {
   return activePronunciationVoice;
 }
 
+export function hotDictionaryPath(gptSovitsRoot = GPT_SOVITS_ROOT) {
+  return path.join(gptSovitsRoot, 'GPT_SoVITS', 'text', 'engdict-hot.rep');
+}
+
+// Changes whenever a word is saved, edited or removed for everyone or for the
+// voice on this GPU, or when another process rewrote the engine's file.
+export async function pronunciationSignature({
+  voice = activePronunciationVoice,
+  listStoredObjects = listObjects,
+  gptSovitsRoot = GPT_SOVITS_ROOT,
+} = {}) {
+  const [shared, own] = await Promise.all([
+    listStoredObjects(DICTIONARY_PREFIX),
+    voice ? listStoredObjects(`${VOICE_DICTIONARY_PREFIX}${voice}.json`) : [],
+  ]);
+  let written = 0;
+  try { written = fs.statSync(hotDictionaryPath(gptSovitsRoot)).mtimeMs; } catch { /* no engine folder */ }
+  return JSON.stringify([
+    voice,
+    [...shared, ...own].map((item) => [item.key, item.size, new Date(item.lastModified || 0).getTime()]),
+    written,
+  ]);
+}
+
 export async function syncHotDictionaryOverrides(options = {}) {
   if (typeof options.pronunciationVoice === 'string' && /^[A-Za-z0-9._-]*$/u.test(options.pronunciationVoice)) {
     activePronunciationVoice = options.pronunciationVoice;
@@ -301,7 +333,7 @@ export async function syncHotDictionaryOverrides(options = {}) {
   // entry already on this GPU. Throw instead, and leave the hot file untouched.
   const globalEntries = await loadRuntimePronunciationEntries({ ...options, force: true, throwOnError: true });
   const voiceEntries = activePronunciationVoice
-    ? await loadVoicePronunciationEntries(activePronunciationVoice, { force: true })
+    ? await loadVoicePronunciationEntries(activePronunciationVoice, { readObject: options.readObject, force: true })
     : [];
   const entries = mergeVoiceArpabet(globalEntries, voiceEntries);
   const result = writeHotDictionaryOverrides(options.gptSovitsRoot || GPT_SOVITS_ROOT, entries);

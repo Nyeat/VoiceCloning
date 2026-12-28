@@ -1,14 +1,16 @@
-// Per-voice pronunciation library: add, edit and remove how this voice says a
-// word. Two ways to describe a sound, simplest first:
-//   "Sounds like" — type it the way it is said ("koh hee sin"). Works at once.
-//   "Exact sounds" — ARPAbet phonemes, with a dictionary lookup to start from.
-//                    Applied to the voice with "Apply to voice" (reloads the engine).
+// How words are said. One shared dictionary serves every voice and every site, so
+// a word fixed once is fixed for everyone; "Only this voice" is for a speaker who
+// says it their own way. Two ways to describe a sound, simplest first:
+//   "Sounds like"  - type it the way it is said ("koh hee sin").
+//   "Exact sounds" - ARPAbet phonemes, with a dictionary lookup to start from.
+// The voice engines pick changes up by themselves within seconds.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, Loader2, Pencil, Plus, RefreshCw, Search, Trash2, X } from 'lucide-react';
+import { BookOpen, Loader2, Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import { arpabetToReadable, fetchDatamuseArpabet } from '@/lib/arpabet';
 import { cn } from '@/lib/utils';
 import {
-  applyPronunciations, deletePronunciation, errorText, getPronunciations, savePronunciation,
+  deletePronunciation, deleteSharedPronunciation, errorText, getPronunciations, getSharedPronunciations,
+  savePronunciation, saveSharedPronunciation,
 } from './studioApi.js';
 import { Button, Notice } from './StudioChrome.jsx';
 
@@ -19,34 +21,60 @@ const PHONEME_HELP = [
   ['TH', 'theta'], ['ZH', 'seizure'], ['Y', 'yield'],
 ];
 
+const REFRESH_MS = 15_000;
+
 const EMPTY = { word: '', mode: 'soundsLike', soundsLike: '', arpabet: '', notes: '' };
 
 // prefill: { word, at } from the tester's "Scan text" — starts a new entry for that word.
-export default function PronunciationPanel({ voiceName, canApply = true, compact = false, prefill = null }) {
+export default function PronunciationPanel({ voiceName, compact = false, prefill = null }) {
+  const [scope, setScope] = useState('shared');
   const [entries, setEntries] = useState([]);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState(EMPTY);
   const [editing, setEditing] = useState('');
   const [busy, setBusy] = useState(false);
   const [lookup, setLookup] = useState('');
   const [message, setMessage] = useState(null);
-  const [pendingApply, setPendingApply] = useState(false);
   const [filter, setFilter] = useState('');
   const [helpOpen, setHelpOpen] = useState(false);
 
-  const load = useCallback(async () => {
-    if (!voiceName) return;
-    setLoading(true);
-    try {
-      setEntries((await getPronunciations(voiceName)).entries || []);
-    } catch (err) {
-      setMessage({ tone: 'error', text: errorText(err, 'Could not load the pronunciation library') });
-    } finally {
-      setLoading(false);
-    }
-  }, [voiceName]);
+  const shared = scope === 'shared';
 
-  useEffect(() => { setForm(EMPTY); setEditing(''); setPendingApply(false); setMessage(null); load(); }, [load]);
+  // The newest request wins: a slow earlier search never overwrites a later one.
+  const requestRef = useRef(0);
+  const show = useCallback((result) => {
+    requestRef.current += 1;
+    setEntries(result.entries || []);
+    setTotal(result.totalWords ?? (result.entries || []).length);
+  }, []);
+  const search = shared ? filter.trim() : '';
+  const load = useCallback(async ({ quiet = false } = {}) => {
+    if (!shared && !voiceName) return;
+    const request = (requestRef.current += 1);
+    if (!quiet) setLoading(true);
+    try {
+      const result = shared ? await getSharedPronunciations(search) : await getPronunciations(voiceName);
+      if (request === requestRef.current) show(result);
+    } catch (err) {
+      if (!quiet && request === requestRef.current) setMessage({ tone: 'error', text: errorText(err, 'Could not load the dictionary') });
+    } finally {
+      if (!quiet) setLoading(false);
+    }
+  }, [shared, search, voiceName, show]);
+
+  useEffect(() => { setForm(EMPTY); setEditing(''); setMessage(null); setFilter(''); }, [voiceName, scope]);
+  useEffect(() => {
+    const timer = setTimeout(load, search ? 250 : 0);
+    return () => clearTimeout(timer);
+  }, [load, search]);
+  // Words other people save show up here without a page reload.
+  useEffect(() => {
+    const refresh = () => { if (document.visibilityState === 'visible') load({ quiet: true }); };
+    const timer = setInterval(refresh, REFRESH_MS);
+    window.addEventListener('focus', refresh);
+    return () => { clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, [load]);
   // Below xl the panel sits under the tester, so a word picked there would be
   // filled in off screen: bring the form into view.
   const formRef = useRef(null);
@@ -60,6 +88,7 @@ export default function PronunciationPanel({ voiceName, canApply = true, compact
   function edit(entry) {
     formRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     setEditing(entry.word);
+    setLookup('');
     setForm({
       word: entry.word,
       mode: entry.arpabet && !entry.soundsLike ? 'arpabet' : 'soundsLike',
@@ -74,9 +103,9 @@ export default function PronunciationPanel({ voiceName, canApply = true, compact
     if (!word) return;
     setLookup('loading');
     try {
-      const arpabet = await fetchDatamuseArpabet(word);
-      if (arpabet) {
-        setForm((current) => ({ ...current, arpabet, mode: 'arpabet' }));
+      const found = await fetchDatamuseArpabet(word);
+      if (found) {
+        setForm((current) => ({ ...current, arpabet: found.arpabet, mode: 'arpabet' }));
         setLookup('');
       } else setLookup(`No dictionary entry for "${word}" — type the sounds yourself.`);
     } catch {
@@ -89,16 +118,18 @@ export default function PronunciationPanel({ voiceName, canApply = true, compact
     setBusy(true);
     setMessage(null);
     try {
-      if (editing && editing.toLowerCase() !== form.word.trim().toLowerCase()) await deletePronunciation(voiceName, editing);
+      const word = form.word.trim();
       const payload = {
-        word: form.word,
+        word,
         notes: form.notes,
         ...(form.mode === 'soundsLike' ? { soundsLike: form.soundsLike } : { arpabet: form.arpabet }),
       };
-      const result = await savePronunciation(voiceName, payload);
-      setEntries(result.entries || []);
-      if (form.mode === 'arpabet') setPendingApply(true);
-      setMessage({ tone: 'success', text: form.mode === 'arpabet' ? `Saved "${form.word}". Press "Apply to voice" to load the new sounds.` : `Saved "${form.word}" — it applies to the next thing you hear.` });
+      show(await (shared ? saveSharedPronunciation(payload, search) : savePronunciation(voiceName, payload)));
+      setMessage({ tone: 'success', text: `Saved "${word}" for ${shared ? 'every voice' : 'this voice'}. You will hear it within a few seconds.` });
+      // Renamed: drop the old spelling only once the new one is safely in.
+      if (editing && editing.toLowerCase() !== word.toLowerCase()) {
+        show(await (shared ? deleteSharedPronunciation(editing, search) : deletePronunciation(voiceName, editing)));
+      }
       setForm(EMPTY);
       setEditing('');
     } catch (err) {
@@ -111,10 +142,7 @@ export default function PronunciationPanel({ voiceName, canApply = true, compact
   async function remove(word) {
     setBusy(true);
     try {
-      const result = await deletePronunciation(voiceName, word);
-      const removed = entries.find((entry) => entry.word === word);
-      setEntries(result.entries || []);
-      if (removed?.arpabet && !removed?.soundsLike) setPendingApply(true);
+      show(await (shared ? deleteSharedPronunciation(word, search) : deletePronunciation(voiceName, word)));
       if (editing === word) { setEditing(''); setForm(EMPTY); }
     } catch (err) {
       setMessage({ tone: 'error', text: errorText(err, 'Could not remove') });
@@ -123,33 +151,34 @@ export default function PronunciationPanel({ voiceName, canApply = true, compact
     }
   }
 
-  async function apply() {
-    setBusy(true);
-    setMessage({ tone: 'info', text: 'Applying… the voice engine may reload (up to a minute).' });
-    try {
-      const result = await applyPronunciations(voiceName);
-      setPendingApply(false);
-      setMessage({ tone: 'success', text: result.restarted ? 'Applied — the voice engine reloaded with the new sounds.' : 'Applied — nothing needed reloading.' });
-    } catch (err) {
-      setMessage({ tone: 'error', text: errorText(err, 'Could not apply') });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const shown = entries.filter((entry) => !filter || entry.word.toLowerCase().includes(filter.toLowerCase()));
+  const shown = entries.filter((entry) => shared || !filter || entry.word.toLowerCase().includes(filter.toLowerCase()));
   const readable = form.mode === 'arpabet' && form.arpabet ? arpabetToReadable(form.arpabet) : '';
 
   return (
     <section className={cn('flex min-w-0 flex-col rounded-2xl border border-slate-200 bg-white', compact ? '' : 'shadow-sm')}>
-      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900"><BookOpen size={15} /> Pronunciation</h3>
-          <p className="text-xs text-slate-500 [overflow-wrap:anywhere]">Only affects <span className="font-medium text-slate-700">{voiceName || 'this voice'}</span>.</p>
-        </div>
-        {canApply && pendingApply && (
-          <Button variant="dark" size="sm" onClick={apply} disabled={busy}><RefreshCw size={13} /> Apply to voice</Button>
+      <div className="space-y-2 border-b border-slate-200 px-4 py-3">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-900"><BookOpen size={15} /> Pronunciation</h3>
+        {voiceName && (
+          <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold" role="radiogroup" aria-label="Who the word is for">
+            {[['shared', 'Every voice'], ['voice', 'Only this voice']].map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={scope === value}
+                onClick={() => setScope(value)}
+                className={cn('flex-1 rounded-md px-3 py-2 sm:py-1.5', scope === value ? 'bg-white text-slate-900 shadow' : 'text-slate-500')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         )}
+        <p className="text-xs text-slate-500 [overflow-wrap:anywhere]">
+          {shared
+            ? 'One dictionary for everyone. Fix a word here and all voices say it that way.'
+            : <>Used only by <span className="font-medium text-slate-700">{voiceName}</span>, ahead of the shared dictionary.</>}
+        </p>
       </div>
 
       <form ref={formRef} onSubmit={save} className="scroll-mt-24 space-y-3 border-b border-slate-100 px-4 py-3">
@@ -161,7 +190,7 @@ export default function PronunciationPanel({ voiceName, canApply = true, compact
             aria-label="Word"
             className="h-10 min-w-0 flex-1 rounded-lg border border-slate-300 px-3 text-sm focus:border-primary focus:outline-none sm:h-9"
           />
-          {editing && <Button variant="ghost" size="sm" onClick={() => { setEditing(''); setForm(EMPTY); }} aria-label="Cancel edit"><X size={14} /></Button>}
+          {editing && <Button variant="ghost" size="sm" onClick={() => { setEditing(''); setForm(EMPTY); setLookup(''); }} aria-label="Cancel edit"><X size={14} /></Button>}
         </div>
         <div className="flex rounded-lg bg-slate-100 p-0.5 text-xs font-semibold sm:inline-flex" role="radiogroup" aria-label="How to describe it">
           {[['soundsLike', 'Sounds like'], ['arpabet', 'Exact sounds (ARPAbet)']].map(([value, label]) => (
@@ -226,24 +255,26 @@ export default function PronunciationPanel({ voiceName, canApply = true, compact
         <input
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
-          placeholder={`Search ${entries.length} word${entries.length === 1 ? '' : 's'}`}
+          placeholder={`Search ${total.toLocaleString()} word${total === 1 ? '' : 's'}`}
           aria-label="Search words"
           className="h-9 w-full rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs focus:outline-none sm:h-8"
         />
       </div>
       <ul className="max-h-72 flex-1 divide-y divide-slate-100 overflow-y-auto px-2 py-2">
-        {loading && <li className="flex justify-center py-4"><Loader2 size={16} className="animate-spin text-slate-400" /></li>}
-        {!loading && shown.length === 0 && <li className="px-2 py-4 text-center text-xs text-slate-500">No custom words yet.</li>}
+        {loading && entries.length === 0 && <li className="flex justify-center py-4"><Loader2 size={16} className="animate-spin text-slate-400" /></li>}
+        {!loading && shown.length === 0 && <li className="px-2 py-4 text-center text-xs text-slate-500">{filter ? `"${filter.trim()}" is not here yet. Add it above.` : 'No words yet.'}</li>}
         {shown.map((entry) => (
           <li key={entry.word} className="flex items-center gap-1 rounded-lg px-2 py-2 hover:bg-slate-50">
             <div className="min-w-0 flex-1">
               <p className="text-sm font-medium text-slate-800 [overflow-wrap:anywhere]">{entry.word}</p>
-              <p className="truncate text-xs text-slate-500" title={entry.soundsLike || entry.arpabet}>
+              <p className="truncate text-xs text-slate-500" title={[entry.soundsLike || entry.arpabet, entry.updatedBy && `changed by ${entry.updatedBy}`].filter(Boolean).join(" · ")}>
                 {entry.soundsLike ? `sounds like "${entry.soundsLike}"` : `${entry.arpabet} · ${arpabetToReadable(entry.arpabet)}`}
               </p>
             </div>
             <button type="button" onClick={() => edit(entry)} className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-200 hover:text-slate-700" aria-label={`Edit ${entry.word}`}><Pencil size={14} /></button>
-            <button type="button" onClick={() => remove(entry.word)} disabled={busy} className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${entry.word}`}><Trash2 size={14} /></button>
+            {(!shared || entry.canRemove) && (
+              <button type="button" onClick={() => remove(entry.word)} disabled={busy} className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600" aria-label={`Remove ${entry.word}`}><Trash2 size={14} /></button>
+            )}
           </li>
         ))}
       </ul>

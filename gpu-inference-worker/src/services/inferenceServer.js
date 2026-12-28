@@ -14,22 +14,6 @@ const BASE_URL = `http://${INFERENCE_HOST}:${INFERENCE_PORT}`;
 const toolsDir = path.join(GPT_SOVITS_ROOT, 'tools');
 const gptDir = path.join(GPT_SOVITS_ROOT, 'GPT_SoVITS');
 
-const PYTHON_RUNNER = [
-  '-c',
-  [
-    'import os,sys,runpy',
-    'root=sys.argv[1]',
-    'tools=sys.argv[2]',
-    'gpt=sys.argv[3]',
-    'script=sys.argv[4]',
-    'sys.path.insert(0, root)',
-    'sys.path.insert(0, tools)',
-    'sys.path.insert(0, gpt)',
-    'sys.argv=[script]+sys.argv[5:]',
-    'runpy.run_path(script, run_name="__main__")',
-  ].join(';'),
-];
-
 function buildStatus({ ready, error = null, loaded, managed }) {
   return {
     ready,
@@ -177,7 +161,7 @@ export class InferenceServer {
       };
 
       const child = this.spawnProcess(PYTHON_EXEC, [
-        ...PYTHON_RUNNER,
+        SCRIPTS.engineLauncher,
         GPT_SOVITS_ROOT,
         toolsDir,
         gptDir,
@@ -221,8 +205,8 @@ export class InferenceServer {
         ));
       });
     });
-    // The engine reads its dictionary only while starting, and many callers start
-    // it (boot, voice switch, a weight load), so the sync belongs here. A failed
+    // Many callers start the engine (boot, voice switch, a weight load), so the
+    // dictionary sync belongs here; dictionaryWatcher.js keeps it current afterwards. A failed
     // sync never blocks speech: the engine then uses the entries it already has.
     this.startPromise = (this.beforeLaunch
       ? Promise.resolve().then(() => this.beforeLaunch())

@@ -1184,9 +1184,10 @@ export function editSlot(state, id, { start, end, assigneeEmail, assigneeName, h
  * draft for publishSlots to email. Returns the slots as they were before, so the
  * caller can give back a GPU already warming for the old booking (gpuToRelease).
  */
-export function applyPendingEdits(state, now, onlyId = '') {
+// onlyKind: 'recording' or 'test' publishes that calendar alone.
+export function applyPendingEdits(state, now, onlyId = '', onlyKind = '') {
   const before = [];
-  for (const slot of state.slots.filter((item) => item.pending && (!onlyId || item.id === onlyId))) {
+  for (const slot of state.slots.filter((item) => item.pending && (!onlyId || item.id === onlyId) && (!onlyKind || slotKind(item) === onlyKind))) {
     before.push({ ...slot });
     const { at: _at, ...next } = slot.pending;
     Object.assign(slot, next, {
@@ -1234,11 +1235,11 @@ export function removeSlot(state, id) {
  * Publishes every draft. Returns who must be emailed: people newly given a
  * slot or whose time changed, and people who lost a slot they had been told about.
  */
-export function publishSlots(state, now, onlyId = '') {
+export function publishSlots(state, now, onlyId = '', onlyKind = '') {
   const toNotify = [];
-  applyPendingEdits(state, now, onlyId);
+  applyPendingEdits(state, now, onlyId, onlyKind);
   // A booking waits for its host to confirm (or hand it on) before it goes out.
-  for (const slot of state.slots.filter((item) => item.status === 'draft' && !awaitsHost(state, item) && (!onlyId || item.id === onlyId))) {
+  for (const slot of state.slots.filter((item) => item.status === 'draft' && !awaitsHost(state, item) && (!onlyId || item.id === onlyId) && (!onlyKind || slotKind(item) === onlyKind))) {
     slot.status = 'published';
     slot.publishedAt = iso(now);
     const before = slot.notified;

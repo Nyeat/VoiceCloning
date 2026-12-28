@@ -32,7 +32,6 @@ import {
   savePronunciationEntry,
   deletePronunciationEntry,
   startInferenceServer,
-  stopInferenceServer,
 } from '../services/api.js';
 import { useLiveSpeech } from '../hooks/useLiveSpeech.js';
 import { useInferenceSSE } from '../hooks/useInferenceSSE.js';
@@ -538,7 +537,6 @@ export default function LivePage({ replyMode = 'phrases', mode = 'chat', variant
   const [pronunciationBusy, setPronunciationBusy] = useState(false);
   const [pronunciationGenerating, setPronunciationGenerating] = useState(false);
   const [pronunciationTestingWord, setPronunciationTestingWord] = useState('');
-  const [pronunciationReloadPending, setPronunciationReloadPending] = useState(false);
   const [oovScan, setOovScan] = useState(null); // { flagged, totalWords, coveredWords, dictionaryLoaded } | null
   const [oovScanning, setOovScanning] = useState(false);
   const [oovScanError, setOovScanError] = useState('');
@@ -3023,8 +3021,7 @@ export default function LivePage({ replyMode = 'phrases', mode = 'chat', variant
         source: 'admin-arpabet',
       });
       setPronunciationEntries(res.data.dictionary?.entries || []);
-      setPronunciationReloadPending(true);
-      setPronunciationMessage(`Saved ${word}. Any older category entry was replaced. Click "Load changes" to apply.`);
+      setPronunciationMessage(`Saved ${word}. It replaces any older entry and every voice uses it within a few seconds.`);
       setEditingPronunciationWord('');
       if (pronunciationSearchResults) await searchPronunciationEntries();
     } catch (err) {
@@ -3109,8 +3106,7 @@ export default function LivePage({ replyMode = 'phrases', mode = 'chat', variant
           : null
       ));
       if (editingPronunciationWord.toLowerCase() === word.toLowerCase()) clearPronunciationForm();
-      setPronunciationReloadPending(true);
-      setPronunciationMessage(`Deleted ${word} from every category. Click "Load changes" to apply.`);
+      setPronunciationMessage(`Deleted ${word} from every category. Voices stop using it within a few seconds.`);
     } catch (err) {
       setPronunciationMessage(err.response?.data?.error || err.message || 'Could not delete pronunciation entry.');
     } finally {
@@ -3131,11 +3127,7 @@ export default function LivePage({ replyMode = 'phrases', mode = 'chat', variant
       return;
     }
     if (arpabet && !entry) {
-      setPronunciationMessage('Save ARPAbet first, then load pronunciation changes before testing it.');
-      return;
-    }
-    if (arpabet && pronunciationReloadPending) {
-      setPronunciationMessage('Load pending pronunciation changes before testing ARPAbet entries.');
+      setPronunciationMessage('Save the entry first, then test it.');
       return;
     }
     if (!selectedVoiceProfileId || !isReady) {
@@ -3205,27 +3197,9 @@ export default function LivePage({ replyMode = 'phrases', mode = 'chat', variant
       }
 
       await loadPronunciationEntries(pronunciationCategory);
-      setPronunciationReloadPending(true);
-      setPronunciationMessage(`Imported ${rows.length} ARPAbet entries. Click "Load changes" to apply.`);
+      setPronunciationMessage(`Imported ${rows.length} ARPAbet entries. Every voice uses them within a few seconds.`);
     } catch (err) {
       setPronunciationMessage(err.response?.data?.error || err.message || 'Could not import pronunciation CSV.');
-    } finally {
-      setPronunciationBusy(false);
-    }
-  }
-
-  async function loadPendingPronunciationChanges() {
-    setPronunciationBusy(true);
-    setPronunciationMessage('Loading pronunciation changes...');
-    try {
-      await stopInferenceServer();
-      await startInferenceServer();
-      autoLoadAttemptKeyRef.current = '';
-      setPronunciationReloadPending(false);
-      setPronunciationMessage('Loaded pronunciation changes; reloading the selected voice profile...');
-      await checkStatus();
-    } catch (err) {
-      setPronunciationMessage(err.response?.data?.error || err.message || 'Could not load pronunciation changes.');
     } finally {
       setPronunciationBusy(false);
     }
@@ -5275,20 +5249,6 @@ export default function LivePage({ replyMode = 'phrases', mode = 'chat', variant
                 <Button type="button" size="sm" variant="outline" onClick={() => pronunciationImportInputRef.current?.click()} disabled={pronunciationBusy} className="h-8 rounded-lg border-slate-200 bg-white">
                   <Upload size={13} />
                   Import CSV
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={pronunciationReloadPending ? 'default' : 'outline'}
-                  onClick={loadPendingPronunciationChanges}
-                  disabled={pronunciationBusy || !pronunciationReloadPending}
-                  className={cn(
-                    'h-8 rounded-lg',
-                    pronunciationReloadPending ? '' : 'border-slate-200 bg-white',
-                  )}
-                >
-                  {pronunciationBusy && pronunciationReloadPending ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
-                  Load changes
                 </Button>
                 <input ref={pronunciationImportInputRef} type="file" accept=".csv,text/csv" onChange={importPronunciationCsv} className="hidden" />
               </div>

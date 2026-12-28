@@ -57,8 +57,8 @@ export async function fetchDatamuseArpabet(word) {
   const results = await response.json();
   if (!Array.isArray(results) || results.length === 0) return null;
 
-  const match =
-    results.find((item) => String(item.word || '').toLowerCase() === term.toLowerCase()) || results[0];
+  // Only the word itself: a near spelling would hand over another word's sounds.
+  const match = results.find((item) => String(item.word || '').toLowerCase() === term.toLowerCase());
   const pron = match?.tags?.find((tag) => String(tag).startsWith('pron:'));
   const arpabet = normalizeArpabet(pron);
   return arpabet ? { arpabet } : null;

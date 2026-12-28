@@ -750,7 +750,7 @@ function writeTestVoice(name) {
 }
 
 export default function VoiceTestBench({
-  voiceNames, canApply = true, voiceLabels = {}, header = null, audience = 'superuser', slotWarm = null,
+  voiceNames, voiceLabels = {}, header = null, audience = 'superuser', slotWarm = null,
 }) {
   const [params, setParams] = useSearchParams();
   const requested = params.get('voice') || '';
@@ -832,7 +832,13 @@ export default function VoiceTestBench({
           otherLabel={voiceLabels[shared.takenBy.voiceName] || shared.takenBy.voiceName}
           onSwitchBack={shared.switchBack}
         />
-      ) : failed ? <VoiceFailedCard gpu={gpu} slotWarm={slotWarm} audience={audience} /> : audience === 'lecturer' && !ready ? <WarmingCard gpu={gpu} slotWarm={slotWarm} /> : (
+      ) : failed ? <VoiceFailedCard gpu={gpu} slotWarm={slotWarm} audience={audience} /> : audience === 'lecturer' && !ready ? (
+        // Words can be fixed while the voice loads; they are in place when it opens.
+        <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
+          <WarmingCard gpu={gpu} slotWarm={slotWarm} />
+          <PronunciationPanel voiceName={voice} />
+        </div>
+      ) : (
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
         {/* A bounded height so the chat scrolls inside and its input stays on screen. */}
         <Card className="flex h-[72dvh] min-h-[440px] max-h-[760px] min-w-0 flex-col overflow-hidden xl:h-[680px]">
@@ -840,7 +846,7 @@ export default function VoiceTestBench({
             ? <ReadAloud key={voice} voiceName={voice} ready={ready} onPickWord={(word) => setPick({ word, at: Date.now() })} />
             : <VoiceChat key={voice} voiceName={voice} ready={ready} />}
         </Card>
-        <div>{voice ? <PronunciationPanel voiceName={voice} canApply={canApply} prefill={pick} /> : null}</div>
+        <div>{voice ? <PronunciationPanel voiceName={voice} prefill={pick} /> : null}</div>
       </div>
       )}
     </div>

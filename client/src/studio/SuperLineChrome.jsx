@@ -2,7 +2,7 @@
 // the phone strip, and the header each stop's page opens with.
 import React, { useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { Eraser, LogOut, Map, ShieldCheck, Users } from 'lucide-react';
+import { BookOpen, Eraser, LogOut, Map, ShieldCheck, Users } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { STOPS, STOP_COPY, stopForPath } from './superLine.js';
 import { Brand } from './StudioChrome.jsx';
@@ -75,6 +75,7 @@ export function SuperSidebar({ line, email, onSignOut }) {
           </div>
         </div>
         <p className={sectionLabel}>Tools · any time</p>
+        <NavLink to="/pronunciation" className={toolLink}><BookOpen size={17} aria-hidden="true" /> Pronunciation</NavLink>
         <NavLink to="/superusers" className={toolLink}><Users size={17} aria-hidden="true" /> Super users</NavLink>
         <NavLink to="/cleanup" className={toolLink}><Eraser size={17} aria-hidden="true" /> Clean up</NavLink>
       </nav>
@@ -116,6 +117,7 @@ export function MobileLine({ line }) {
           </NavLink>
         );
       })}
+      <NavLink to="/pronunciation" className={({ isActive }) => cn(tab, isActive ? 'bg-white/15 text-white' : 'text-white/75')}>Pronunciation</NavLink>
       <NavLink to="/superusers" className={({ isActive }) => cn(tab, isActive ? 'bg-white/15 text-white' : 'text-white/75')}>Super users</NavLink>
       <NavLink to="/cleanup" className={({ isActive }) => cn(tab, isActive ? 'bg-white/15 text-white' : 'text-white/75')}>Clean up</NavLink>
     </nav>

@@ -774,3 +774,14 @@ test('a lecturer tests all their voices (earlier runs too); a slot loads the new
     assert.equal(wf.voiceAccess(state, { email: 'a@ntu.edu.sg', voiceName, now: T0 + 20 * MIN, superuser: false }).allowed, true, voiceName);
   }
 });
+
+test('each calendar publishes only its own drafts', () => {
+  const state = wf.emptyState();
+  approved(state, 'a@ntu.edu.sg');
+  const at = (min) => new Date(T0 + min * MIN).toISOString();
+  wf.addSlot(state, { id: 't1', start: at(60), end: at(80), assigneeEmail: 'a@ntu.edu.sg', now: T0 });
+  wf.addSlot(state, { id: 'r1', kind: 'recording', start: at(60), end: at(120), assigneeEmail: 'r@gmail.com', assigneeName: 'R', now: T0 });
+  assert.deepEqual(wf.publishSlots(state, T0, '', 'test').map((n) => n.kind), ['slotBooked']);
+  assert.equal(state.slots.find((slot) => slot.id === 'r1').status, 'draft');
+  assert.deepEqual(wf.publishSlots(state, T0, '', 'recording').map((n) => n.kind), ['recordingBooked']);
+});

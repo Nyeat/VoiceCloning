@@ -147,6 +147,10 @@ export const PYTHON_EXEC = pythonCandidates.find(c => fs.existsSync(c))
 
 export const SCRIPTS = {
   apiServer: path.join(GPT_SOVITS_ROOT, 'api_v2.py'),
+  // Sounds for words the engine has no entry for (see python/engine_launcher.py).
+  bigDictionary: fileURLToPath(new URL('../pronunciation/big-dictionary.rep.gz', import.meta.url)),
+  // Runs apiServer with a pronunciation dictionary that updates while it runs.
+  engineLauncher: fileURLToPath(new URL('../python/engine_launcher.py', import.meta.url)),
   // Shipped with the worker (not the GPT-SoVITS bundle); runs in the same venv,
   // which has faster-whisper installed.
   transcriptionServer: fileURLToPath(new URL('../python/transcription_server.py', import.meta.url)),

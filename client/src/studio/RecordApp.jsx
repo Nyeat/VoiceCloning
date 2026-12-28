@@ -181,7 +181,7 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
   const inputRef = useRef(null);
   const [settings, setSettings] = useState({ skipDenoise: true });
   const [dragging, setDragging] = useState(false);
-  const [label, setLabel] = useState('My teaching voice');
+  const [label, setLabel] = useState(forPerson?.name ? `${forPerson.name}'s teaching voice` : 'My teaching voice');
   // Super users may upload for someone else: the voice goes to that person's account.
   // forPerson: prefilled by the console's "Upload audio" (stop 2) for that lecturer.
   const [forEmail, setForEmail] = useState(forPerson?.email || '');
@@ -304,14 +304,9 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
             <Button variant="primary" size="lg" className="w-full" onClick={onContinue}>
               Continue to Part 2 <ArrowRight size={16} aria-hidden="true" />
             </Button>
-            <button
-              type="button"
-              onClick={submitNow}
-              disabled={!canSubmit}
-              className="block w-full rounded-lg py-1.5 text-center text-sm text-slate-600 underline hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              Skip Part 2 and submit now
-            </button>
+            <Button variant="outline" size="md" className="w-full" onClick={submitNow} disabled={!canSubmit}>
+              Submit now without Part 2
+            </Button>
             <p className="text-xs leading-5 text-slate-500">After you submit, you can't add Part 2 to this voice without retraining it.</p>
           </div>
         ) : (
@@ -323,7 +318,9 @@ function FilesPanel({ takes, setTakes, onSubmit, submitting, progress, partsDone
         {error && !submitting && <Notice tone="error">{error}</Notice>}
         <p className="flex gap-2 text-xs leading-5 text-slate-500">
           <Mail size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
-          After training, our team checks the quality. We email you once it passes, with a time slot to test your voice.
+          {superuser && forEmail.trim()
+            ? 'After training you are emailed to check the quality. They are emailed once you approve it.'
+            : 'After training, our team checks the quality. We email you once it passes, with a time slot to test your voice.'}
         </p>
       </div>
     </Card>
@@ -384,7 +381,9 @@ function MySubmissions({ me, onWithdraw }) {
   );
 }
 
-function SubmittedDialog({ job, onClose }) {
+// forPerson: set when staff uploaded for somebody else, so the steps name them, not "you".
+function SubmittedDialog({ job, forPerson = null, onClose }) {
+  const name = forPerson ? forPerson.name || forPerson.email : '';
   return (
     <div className="vs-root fixed inset-0 z-50 flex items-end justify-center bg-slate-950/50 backdrop-blur-sm sm:items-center sm:p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="submitted-title" className="max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl sm:p-6">
@@ -392,7 +391,7 @@ function SubmittedDialog({ job, onClose }) {
           <span className="flex h-11 w-11 items-center justify-center rounded-full bg-emerald-100 text-emerald-700"><CheckCircle2 size={22} /></span>
           <button type="button" onClick={onClose} className="-m-1 rounded-lg p-2 text-slate-400 hover:bg-slate-100" aria-label="Close"><X size={18} /></button>
         </div>
-        <h2 id="submitted-title" className="mt-4 text-xl font-semibold text-slate-900">Submitted — you are in the queue</h2>
+        <h2 id="submitted-title" className="mt-4 text-xl font-semibold text-slate-900">{name ? `Submitted for ${name}` : 'Submitted — you are in the queue'}</h2>
         {job?.estimate && (
           <div className="mt-4 flex items-center gap-3 rounded-xl bg-slate-50 px-4 py-3">
             <Clock size={18} className="text-slate-500" />
@@ -404,11 +403,13 @@ function SubmittedDialog({ job, onClose }) {
           </div>
         )}
         <ol className="mt-4 space-y-2 text-sm text-slate-700">
-          <li>1. Your voice trains on our GPU (one voice at a time, in order).</li>
-          <li>2. Our team listens and checks the quality — sometimes we retrain it to get it right.</li>
-          <li>3. <strong>We email you</strong> once it passes, with your reserved time to test it.</li>
+          <li>1. {name ? 'Their' : 'Your'} voice trains on our GPU (one voice at a time, in order).</li>
+          {name
+            ? <li>2. You are emailed when it is trained: listen to it under Quality check, then approve or retrain it.</li>
+            : <li>2. Our team listens and checks the quality — sometimes we retrain it to get it right.</li>}
+          <li>3. {name ? <>They are emailed once you approve it; you then give them a test time.</> : <><strong>We email you</strong> once it passes, with your reserved time to test it.</>}</li>
         </ol>
-        <p className="mt-3 text-xs text-slate-500">You can close this page; nothing else is needed from you. Sign in any time to see where it is.</p>
+        <p className="mt-3 text-xs text-slate-500">{name ? 'Follow it on the line map.' : 'You can close this page; nothing else is needed from you. Sign in any time to see where it is.'}</p>
         <Button variant="dark" className="mt-5 w-full" onClick={onClose}>Got it</Button>
       </div>
     </div>
@@ -525,7 +526,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
       const items = takes.map((take) => ({ ...take, knownText: resolveKnownText(take) }));
       const view = await uploadAndSubmit(jobId, items, { onProgress: setProgress });
       setMe(view);
-      setSubmitted(view.jobs.find((job) => job.id === jobId) || { id: jobId });
+      setSubmitted({ job: view.jobs.find((job) => job.id === jobId) || { id: jobId }, forPerson });
       onSubmitted?.(view);
       takes.forEach((take) => URL.revokeObjectURL(take.url));
       setTakes([]);
@@ -676,7 +677,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
               )}
             </div>
           </div>
-          <FilesPanel key={setsSent} takes={takes} setTakes={setTakes} onSubmit={submit} submitting={submitting} progress={progress} partsDone={partsDone} onContinue={shouldNudgePartTwo({ part, hasAudio: takes.length > 0, partTwoDone: partsDone[1], partTwoSkipped }) ? () => setPart(2) : null} superuser={me?.role === 'superuser'} forPerson={forPerson} error={error} />
+          <FilesPanel key={setsSent} takes={takes} setTakes={setTakes} onSubmit={submit} submitting={submitting} progress={progress} partsDone={partsDone} onContinue={!forPerson && shouldNudgePartTwo({ part, hasAudio: takes.length > 0, partTwoDone: partsDone[1], partTwoSkipped }) ? () => setPart(2) : null} superuser={me?.role === 'superuser'} forPerson={forPerson} error={error} />
         </div>
 
         {!embedded && <MySubmissions me={me} onWithdraw={withdraw} />}
@@ -696,7 +697,7 @@ export function RecordWorkspace({ embedded = false, sessionEnd = '', onSubmitted
         </Card>
         )}
       </Shell>
-      {submitted && <SubmittedDialog job={submitted} onClose={() => setSubmitted(null)} />}
+      {submitted && <SubmittedDialog job={submitted.job} forPerson={submitted.forPerson} onClose={() => setSubmitted(null)} />}
       {consentOpen && (
         <ConsentDialog
           email={email}

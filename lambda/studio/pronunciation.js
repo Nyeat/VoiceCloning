@@ -1,5 +1,6 @@
-// Per-voice pronunciation library. Each trained voice has its own list, so a
-// fix for one lecturer's voice never changes another's.
+// Pronunciations saved in the Studio. A word goes to the SHARED dictionary every
+// voice and site uses (the default), or to one voice's own list when that speaker
+// says it differently; the voice's own entry wins for that voice.
 //
 // An entry gives either (or both):
 //   arpabet   — exact phonemes, e.g. "K OW0 HH IY1 S IH0 N" (the CMU set the
@@ -68,5 +69,42 @@ export function validatePronunciation(body = {}) {
     ...(arpabet ? { arpabet } : {}),
     ...(soundsLike ? { soundsLike } : {}),
     notes: String(body.notes || '').trim().slice(0, 200),
+  };
+}
+
+/** The shared-dictionary entry for a word saved in the Studio. */
+export function sharedEntry(body, { email, at, existing = null }) {
+  const { word, arpabet = '', soundsLike = '', notes } = validatePronunciation(body);
+  if (soundsLike && !/[ '-]/u.test(soundsLike)) {
+    throw clientError(400, 'For every voice, split "sounds like" into parts, e.g. "koh hee sin"');
+  }
+  return {
+    ...(existing || {}),
+    id: word.toLowerCase().replace(/[^a-z0-9]+/gu, '-').replace(/^-|-$/gu, ''),
+    language: 'en',
+    category: existing?.category || 'medical',
+    word,
+    // A respelling keeps the exact sounds already on file: training still uses them.
+    arpabet: arpabet || existing?.arpabet || '',
+    synthesisAlias: soundsLike,
+    source: 'studio',
+    notes,
+    updatedBy: email,
+    updatedAt: at,
+  };
+}
+
+/** What the Studio shows. Who changed a word is for staff; others see only their own. */
+export function sharedView(entry, { email, superuser }) {
+  const mine = String(entry.updatedBy || '').toLowerCase() === String(email || '').toLowerCase();
+  return {
+    word: entry.word,
+    arpabet: entry.synthesisAlias ? '' : entry.arpabet,
+    soundsLike: entry.synthesisAlias || '',
+    notes: entry.notes || '',
+    updatedAt: entry.updatedAt || '',
+    mine,
+    canRemove: superuser || mine,
+    ...(superuser && entry.updatedBy ? { updatedBy: entry.updatedBy } : {}),
   };
 }

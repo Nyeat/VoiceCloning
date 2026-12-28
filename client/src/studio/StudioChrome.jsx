@@ -298,7 +298,7 @@ export function SignInScreen({
           <ol className="mt-10 space-y-5">
             {lines.map(([title, detail], index) => (
               <li key={title} className="flex gap-4">
-                <span className="mt-0.5 text-sm font-semibold tabular-nums text-white/50">0{index + 1}</span>
+                <span className="mt-0.5 shrink-0 text-sm font-semibold tabular-nums text-white/50">0{index + 1}</span>
                 <div>
                   <p className="text-sm font-semibold">{title}</p>
                   <p className="mt-0.5 text-sm leading-6 text-white/70">{detail}</p>

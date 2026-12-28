@@ -123,3 +123,9 @@ test('writeHotDictionaryOverrides removes managed admin block when no ARPAbet en
   assert.doesNotMatch(content, /ADMIN PRONUNCIATION/u);
   assert.doesNotMatch(content, /FOOZYME/u);
 });
+
+test('a shared "sounds like" word without exact sounds is still used', () => {
+  const entries = [{ word: 'ramipril', synthesisAlias: 'ram ih pril' }];
+  assert.equal(applySynthesisAliases('Start ramipril.', entries), 'Start ram ih pril.');
+  assert.deepEqual(buildHotDictionaryLines(entries), []);
+});

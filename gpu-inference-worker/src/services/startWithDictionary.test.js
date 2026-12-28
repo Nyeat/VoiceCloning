@@ -22,16 +22,14 @@ test('syncs before the engine starts', async () => {
   const sync = async () => { server.calls.push('sync'); return { changed: true }; };
   const status = await startWithDictionary({}, { server, sync, log: quiet });
   assert.deepEqual(server.calls, ['sync', 'start']);
-  assert.deepEqual(status, { ready: true, restarted: true });
+  assert.deepEqual(status, { ready: true, restarted: false, dictionaryChanged: true });
 });
 
-test('a running engine restarts only when the dictionary changed', async () => {
-  const changed = fakeServer(true);
-  await startWithDictionary({}, { server: changed, sync: async () => ({ changed: true }), log: quiet });
-  assert.deepEqual(changed.calls, ['stop', 'start']);
-  const same = fakeServer(true);
-  await startWithDictionary({}, { server: same, sync: async () => ({ changed: false, cacheInvalidated: false }), log: quiet });
-  assert.deepEqual(same.calls, ['start']);
+test('a running engine is never stopped for new words: it reloads them itself', async () => {
+  const server = fakeServer(true);
+  const status = await startWithDictionary({}, { server, sync: async () => ({ changed: true }), log: quiet });
+  assert.deepEqual(server.calls, ['start']);
+  assert.equal(status.dictionaryChanged, true);
 });
 
 test('a failed sync still starts the engine', async () => {

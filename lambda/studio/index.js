@@ -23,7 +23,8 @@ import {
 import { createGoogleVerifier } from './googleToken.js';
 import { signStudioSession, STUDIO_SESSION_DAYS } from '../shared/studioSession.js';
 import { createMailer, emailConfigured, formatSgt, templates } from './mailer.js';
-import { validatePronunciation, voiceDictionaryKey } from './pronunciation.js';
+import { deleteShared, findShared, saveShared, searchShared } from '../pronunciation-dictionary/index.js';
+import { sharedEntry, sharedView, validatePronunciation, voiceDictionaryKey } from './pronunciation.js';
 import {
   chargeAiUse, createOpenAiCaller, generateTermList, knownTextFiles, validateScenarioRequest, validateTermsRequest, writeScenario,
 } from './specialtyTerms.js';
@@ -128,6 +129,7 @@ export function createStudioService({
   head = (key) => headObject(key),
   readJson = readJsonObject,
   writeJson = (key, value) => uploadBuffer(key, Buffer.from(JSON.stringify(value, null, 2)), 'application/json'),
+  sharedDictionary = { readObject: getObject, writeObject: uploadBuffer },
   applyPronunciation = (voiceName) => inferencePost('/inference/start', { pronunciationVoice: voiceName }),
   preloadVoice = defaultPreloadVoice,
   releaseSlotGpu = defaultReleaseSlotGpu,
@@ -425,7 +427,7 @@ export function createStudioService({
     await releaseSlotGpu(await personOwner(email));
   }
 
-  return { store, accountStore, tick, takenVoiceNames, notify, superuserEmails, env, clock, newId, presign, head, readJson, writeJson, applyPronunciation, readWorker, mailer, listVoices, releaseSlotGpu: releasePersonGpu, callModel };
+  return { store, accountStore, tick, takenVoiceNames, notify, superuserEmails, env, clock, newId, presign, head, readJson, writeJson, sharedDictionary, applyPronunciation, readWorker, mailer, listVoices, releaseSlotGpu: releasePersonGpu, callModel };
 }
 
 // ── HTTP ─────────────────────────────────────────────────────────────────
@@ -691,6 +693,7 @@ export function createHandler({
     state.jobs.forEach((job) => addUser(job.ownerEmail, job.ownerName));
     state.slots.forEach((slot) => addUser(slot.assigneeEmail, slot.assigneeName));
     const estimates = new Map(wf.estimateQueue(state, { now, gpuRunning: Boolean(worker), env }).map((entry) => [entry.jobId, entry]));
+    const unpublished = state.slots.filter((slot) => (slot.status === 'draft' && !wf.awaitsHost(state, slot)) || slot.pending);
     return {
       jobs: state.jobs
         .filter((job) => job.status !== 'uploading' || now - Date.parse(job.createdAt) < 24 * 3600_000)
@@ -705,7 +708,11 @@ export function createHandler({
         // over (or a test the lecturer finished early) is not shown anywhere.
         .filter((slot) => slot.status !== 'cancelled' && wf.slotEnd(slot) > now)
         .sort((a, b) => a.start.localeCompare(b.start)),
-      draftCount: state.slots.filter((slot) => (slot.status === 'draft' && !wf.awaitsHost(state, slot)) || slot.pending).length,
+      draftCount: unpublished.length,
+      draftCounts: {
+        recording: unpublished.filter((slot) => wf.slotKind(slot) === 'recording').length,
+        test: unpublished.filter((slot) => wf.slotKind(slot) === 'test').length,
+      },
       // Bookings waiting for their host to confirm (Publish leaves them as drafts).
       awaitingHost: state.slots.filter((slot) => wf.awaitsHost(state, slot)).length,
       people: [...new Map(state.jobs.filter((job) => job.status !== 'uploading').map((job) => [job.ownerEmail, {
@@ -986,6 +993,27 @@ export function createHandler({
         return ok(await recordTestActivity('lastLecturerTestAt', now), {}, event);
       }
 
+      // The shared dictionary: one word, said the same by every voice on every
+      // site. Anyone signed in may add or correct a word; removing one that
+      // somebody else added is for staff.
+      if (route === 'GET pronunciations' || route === 'POST pronunciations' || route === 'DELETE pronunciations') {
+        const { state } = await store.read();
+        const viewer = { email, superuser: superuserOf(state, email, passwordAccount) };
+        const storage = service.sharedDictionary;
+        const search = String(event.queryStringParameters?.search || '');
+        if (method === 'POST') {
+          const existing = await findShared(validatePronunciation(body).word, storage);
+          await saveShared(sharedEntry(body, { email, at: new Date(now).toISOString(), existing }), storage);
+        } else if (method === 'DELETE') {
+          const existing = await findShared(event.queryStringParameters?.word, storage);
+          if (!existing) throw wf.clientError(404, 'That word is not in the shared dictionary');
+          if (!sharedView(existing, viewer).canRemove) throw wf.clientError(403, 'Only staff can remove a word somebody else added. You can still correct it.');
+          await deleteShared(existing.word, storage);
+        }
+        const found = await searchShared(search, { ...storage, limit: 60 });
+        return ok({ ...found, entries: found.entries.map((entry) => sharedView(entry, viewer)) }, {}, event);
+      }
+
       if (route === 'GET voices/:id/pronunciations') {
         await voiceAccessFor(email, parts[1], passwordAccount);
         const stored = await service.readJson(voiceDictionaryKey(parts[1]));
@@ -1159,11 +1187,14 @@ export function createHandler({
         }
 
         if (route === 'POST admin/slots/publish') {
+          // Each calendar publishes only its own drafts: nobody is emailed about a
+          // session that the page they pressed Publish on does not show.
+          const kind = ['recording', 'test'].includes(body.kind) ? body.kind : '';
           const { result } = await updateState(store, (state) => {
             // Held edits of published test slots take effect only now; a GPU
             // already warming for the old time or person is given back.
-            const before = wf.applyPendingEdits(state, now);
-            const toNotify = wf.publishSlots(state, now);
+            const before = wf.applyPendingEdits(state, now, '', kind);
+            const toNotify = wf.publishSlots(state, now, '', kind);
             const release = [...new Set(before.map((slot) => wf.gpuToRelease(state, slot, now)).filter(Boolean))];
             // Staff whose availability a now-published booking took: pick another time.
             return { toNotify, release, overridden: wf.overrideNotices(state, env, now), freeAgain: wf.freeAgainNotices(state, env, now) };
